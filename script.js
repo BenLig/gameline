@@ -1,0 +1,143 @@
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const networkInterfaces = os.networkInterfaces();
+const path = require('path');
+const dirName = __dirname + "/public";
+const game = require('./serverFiles/game.js');
+
+const WebSocket = require('ws');
+const wsClients = new Map();
+const wss = new WebSocket.Server({ host: '0.0.0.0', port: 3002 });
+
+wss.on('connection', handleWebSocketConnection);
+
+function uuidv4() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+}
+
+// A la 1ère connection, le client doit demander "GET ID" et le serveur répond un JSON avec l'ID
+// puis le client répond ID SET avec l'ID, alors le jeu peut commencer pour le client
+function handleWebSocketConnection(wsConnection) {
+    console.log("New connection");      
+    const id = uuidv4();
+    const metadata = { id };
+    wsClients.set(wsConnection, metadata);
+    wsConnection.on('message', (messageAsString) => {
+        console.log("Server - onMessage : " + messageAsString);
+        if (messageAsString == 'GET ID') {
+            wsConnection.send('{"id":"' + id + '"}');
+        } else {
+            const message = JSON.parse(messageAsString);
+            if (message.text == 'ID SET' && message.id == id) {
+                game.onConnectedPlayer(id, wsConnection);
+            } else {
+                game.onJsonMessage(id, wsConnection, message);
+            }
+        }
+    });
+
+    wsConnection.on("close", () => {
+        console.log("Delete connection");
+        wsClients.delete(wsConnection);
+        game.onDeconnectedPlayer(id, wsConnection);
+    });
+
+}
+
+// Fonction pour servir les fichiers statiques
+function serveFile(res, filePath, contentType) {
+    fs.readFile(filePath, (err, data) => {
+        if (err) {
+            res.writeHead(500, { 'Content-Type': 'text/plain' });
+            res.end('Erreur interne du serveur');
+        } else {
+            res.writeHead(200, { 'Content-Type': contentType });
+            res.end(data);
+        }
+    });
+}
+
+// Fonction pour traiter les requêtes REST
+function handleRestRequest(req, res) {
+    if (req.method === 'GET' && req.url === '/api/data') {
+        // Exemple de réponse REST : données JSON
+        const data = { message: 'Voici des données REST' };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(data));
+    } else if (req.method === 'POST' && req.url === '/api/data') {
+        // Lecture du corps de la requête POST
+        let body = '';
+        req.on('data', chunk => {
+            body += chunk;
+        });
+        req.on('end', () => {
+            const parsedData = JSON.parse(body);
+            const responseData = { message: 'Données reçues', receivedData: parsedData };
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(responseData));
+        });
+    } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Page non trouvée');
+    }
+}
+
+// Créer le serveur
+const server = http.createServer((req, res) => {
+    if (req.url === '' || req.url === '/') {
+        // Si la requête est pour la page d'accueil
+        const filePath = path.join(dirName, 'gameline.html');
+        serveFile(res, filePath, 'text/html');
+    } else if (req.url.search('.html') > 0) {
+        const urlFilePath = req.url.substring(0, req.url.search('.html') + 5)
+		const filePath = path.join(dirName, urlFilePath);
+        serveFile(res, filePath, 'text/html');
+	} else if (req.url.endsWith('css')) {
+        const filePath = path.join(dirName, req.url);
+        serveFile(res, filePath, 'text/css');
+	} else if (req.url.endsWith('js')) {
+        const filePath = path.join(dirName, req.url);
+        serveFile(res, filePath, 'text/javascript');
+    } else if (req.url.endsWith('png')) {
+        const filePath = path.join(dirName, req.url);
+        serveFile(res, filePath, 'img/png');
+    } else if (req.url.endsWith('jpg')) {
+        const filePath = path.join(dirName, req.url);
+        serveFile(res, filePath, 'img/jpeg');
+    } else {
+        // Traiter les requêtes REST
+        handleRestRequest(req, res);
+    }
+});
+
+const regexWifi = /wi-fi/i;
+const regexWlan = /wlan/i;
+let host = '0.0.0.0';
+
+// Itérer sur chaque interface réseau
+for (const interfaceName in networkInterfaces) {
+    if (regexWifi.test(interfaceName) || regexWlan.test(interfaceName)) {
+        interface = networkInterfaces[interfaceName]; 
+        
+    networkInterfaces[interfaceName].forEach((address) => {
+        if (address.family == 'IPv4') {
+            host = address.address;
+        }
+    });
+  }
+}
+
+// Démarrer le serveur  
+const port = 30001;
+//const host = '127.0.0.1';
+server.listen(port, host, () => {
+    console.log(`Serveur en fonctionnement sur http://${host}:${port}`);
+});
+
+game.init();
+game.gameLoop();
+

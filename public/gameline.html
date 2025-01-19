@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GAMELINE</title>
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+    <script>
+        /* Global variables */
+        let module = [];
+        let canvas;
+        let context;
+        let localPlayer;
+        let serverComm;
+        let gameObjects = [];
+    </script>
+    <script src="js/Drawing.js"></script>
+    <script src="js/Button.js"></script>
+    <script src="js/GameObjects.js"></script>
+    <script src="js/ClientServerComm.js"></script>
+    <script src="js/ClientGameRun.js"></script>
+</head>
+<script>
+
+  // Fonction pour activer le mode plein écran
+  function goFullscreen() {
+      const element = document.documentElement; // Document entier
+      if (element.requestFullscreen) {
+        element.requestFullscreen();
+      } else if (element.mozRequestFullScreen) { // Firefox
+        element.mozRequestFullScreen();
+      } else if (element.webkitRequestFullscreen) { // Chrome, Safari, Opera
+        element.webkitRequestFullscreen();
+      } else if (element.msRequestFullscreen) { // IE/Edge
+        element.msRequestFullscreen();
+      }
+    }
+
+    // Fonction pour quitter le mode plein écran
+    function exitFullscreen() {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.mozCancelFullScreen) { // Firefox
+        document.mozCancelFullScreen();
+      } else if (document.webkitExitFullscreen) { // Chrome, Safari, Opera
+        document.webkitExitFullscreen();
+      } else if (document.msExitFullscreen) { // IE/Edge
+        document.msExitFullscreen();
+      }
+    }
+
+
+            function desactiverTousLesModes() {
+                basculerEnModeCanvas(false);
+                basculerEnModeAccueil(false);
+                basculerEnModeExplose(false);
+            }
+
+            function basculerEnModeCanvas(afficher) {
+                const body = document.body;
+                if (afficher) {
+                    desactiverTousLesModes();
+                    canvas.style.display="block";
+                    body.style.overflow="hidden";
+                } else {
+                    canvas.style.display="none";
+                    body.style.overflow="";
+                }
+                goFullscreen();                    
+            }
+            
+            function basculerEnModeAccueil(afficher) {
+                const body = document.body;
+                if (afficher) {
+                    desactiverTousLesModes();
+                    listerJoueurs(gameObjects);
+                    body.style.overflow="";
+                    body.style.backgroundImage = "url(img/fond_bleu.jpg)";
+                    body.style.backgroundSize = "cover";       // Adapte l'image à la taille de l'écran
+                    body.style.backgroundRepeat = "no-repeat"; // Empêche la répétition
+                    body.style.backgroundPosition = "center";  // Centre l'image
+                    document.getElementById("titre-formulaire").innerHTML = "Jeu multi-joueur dans l'espace";
+                    document.getElementById("titre-saisie-nom").style.display = "";
+                    document.getElementById("saisie-nom").style.display = "";
+                    document.getElementById("form-accueil").style.display="";
+                    if (document.getElementById("input-nom-du-joueur").value == "") {
+                        document.getElementById("input-nom-du-joueur").focus();
+                    } else {
+                        document.getElementById("enterInGameButton").focus();
+                    }
+                    exitFullscreen();
+
+                } else {
+                    body.style.backgroundImage = "";
+                    body.style.backgroundSize = "";       // Adapte l'image à la taille de l'écran
+                    body.style.backgroundRepeat = ""; // Empêche la répétition
+                    body.style.backgroundPosition = "";  // Centre l'image
+                    document.getElementById("titre-saisie-nom").style.display = "none";
+                    document.getElementById("form-accueil").style.display="none";
+                }
+            }
+            
+            function basculerEnModeExplose(afficher) {
+                const body = document.body;
+                if (afficher) {
+                    desactiverTousLesModes();
+                    body.style.overflow=""; /* Eviter les barres de défilement */
+                    body.style.backgroundImage = "url(img/fond_bleu.jpg)";
+                    body.style.backgroundSize = "cover";       // Adapte l'image à la taille de l'écran
+                    body.style.backgroundRepeat = "no-repeat"; // Empêche la répétition
+                    body.style.backgroundPosition = "center";  // Centre l'image
+                    document.getElementById("titre-formulaire").innerHTML = "Ton vaisseau a explosé !";
+                    document.getElementById("saisie-nom").style.display = "none";
+                    document.getElementById("zone-titre-score").style.display = "block";
+                    document.getElementById("zone-entete-score").style.display = "";
+                    const zoneDesScores = document.getElementById("zone-des-scores");
+                    zoneDesScores.style.display = "block";
+                    document.getElementById("form-accueil").style.display="block";
+                    document.getElementById("enterInGameButton").focus();
+                    let zoneDesScoresHtml = '<hr>';
+                    zoneDesScoresHtml += scoreRowHtml("Cette partie", localPlayer.currentPartyStats) + '<hr>';
+
+                    let players = [];
+                    for (let i = 0; i < gameObjects.length; i++) {
+                        let obj = gameObjects[i];
+                        if (obj.type == Player.type) {
+                            players.push(obj);
+                        }   
+                    }
+
+                    players.sort((a, b) => {
+                        b.totalPartiesStats.nbKilled - a.totalPartiesStats.nbKilled
+                    });
+
+
+                    for (let i = 0; i < players.length; i++) {
+                        let obj = players[i];
+                        zoneDesScoresHtml += scoreRowHtml(obj.name, obj.totalPartiesStats); 
+                    }
+                    zoneDesScores.innerHTML = zoneDesScoresHtml;
+                    exitFullscreen();
+                } else {
+                    body.style.overflow="hidden"; /* Eviter les barres de défilement */
+                    body.style.backgroundImage = "";
+                    body.style.backgroundSize = "";       // Adapte l'image à la taille de l'écran
+                    body.style.backgroundRepeat = ""; // Empêche la répétition
+                    body.style.backgroundPosition = "";  // Centre l'image
+                    document.getElementById("form-accueil").style.display="none";
+                    document.getElementById("zone-titre-score").style.display = "none";
+                    document.getElementById("zone-entete-score").style.display = "none";
+                    document.getElementById("zone-des-scores").style.display = "none";
+                }
+            }
+
+            function listerJoueurs(gameObjects) {
+                let zoneDiv = document.getElementById("zone-liste-joueurs-connectes");
+                let textHtml = "<ul>";
+                for (let i = 0; i < gameObjects.length; i++) {
+                    let obj = gameObjects[i];
+                    if (obj.type == Player.type) {
+                        const player = obj;
+                        let playerName = player.name;
+                        if (playerName == "") playerName = "nouveau joueur";
+                        const svg = '<svg width="16" height="16">'
+                                + `     <rect width="16" height="16" style="fill: ${player.color};"  stroke="black" stroke-width="2" />`
+                                +  '</svg>';
+
+                        textHtml += `<li><div>${svg} ${playerName} <i>${player.status}</div></i></li>`;
+                    }
+                }
+                zoneDiv.innerHTML = textHtml + "</ul>";
+            }
+
+            function init() {
+                canvas = document.getElementById('canvas');
+				context = canvas.getContext('2d');
+                initGameRun();
+                basculerEnModeAccueil(true);
+            }
+            
+            function onClickEntrerDansLeJeu() {
+                if (localPlayer == null || localPlayer.name == "") {
+                    alert("Un nom doit être saisi avant");
+                } else {
+                    enterInGame();
+                    basculerEnModeCanvas(true);               
+                }
+            }
+
+            function onClickValiderLeNom() {
+                let playerName = document.getElementById('input-nom-du-joueur').value;
+                if (playerName.trim == "") {
+                    alert("Nom invalide");
+                } else {
+                    setPlayerName(playerName);
+                }
+            }
+
+            function scoreRowHtml(playerName, stats) {
+                const html = `
+                    <div class="row">
+                        <div class="col-md-2">        
+                            ${playerName}
+                        </div>
+                        <div class="col-md-2">        
+                            ${stats.nbKilled}
+                        </div>                
+                        <div class="col-md-2">        
+                            ${stats.nbShootOk}
+                        </div>                
+                        <div class="col-md-2">        
+                            ${stats.nbGame}
+                        </div>
+                        <div class="col-md-2">
+                            ${Math.floor((stats.playingTimeInMS/1000)/60)}m
+                            ${Math.floor((stats.playingTimeInMS/1000) % 60)}s
+                        </div>
+                    </div>`;
+                return html;
+            }
+</script>
+
+<body onLoad="init()">
+<div id="form-accueil" class="container" style="display:none;">
+    <div class="row justify-content-center">
+        <img src="img/logo.jpg" width="400px" style="margin-top: 15px;"/>
+    </div>
+    <div class="row justify-content-center">
+        <div class="col-md-8 form-container">
+            <div class="form-group">
+                <h2 id="titre-formulaire" class="text-center form-title"></h2>
+
+                <div id="zone-titre-score">
+                    <h5>Scores</h5>
+                 </div>
+                 <div id="zone-entete-score" class="row">
+                    <div class="col-md-2">        
+                        <strong></strong>
+                    </div>
+                    <div class="col-md-2">        
+                        <strong>Ennemis explosés</strong>
+                    </div>                    
+                    <div class="col-md-2">        
+                        <strong>Touchés</strong> 
+                    </div>
+                    <div class="col-md-2">        
+                        <strong>Jeux</strong> 
+                    </div>
+                    <div class="col-md-2">        
+                        <strong>Durée</strong> 
+                    </div>
+                 </div>
+                 <div id="zone-des-scores">
+                </div>
+                <div id="titre-saisie-nom">
+                <h5>Quel est ton nom ?</h5>
+                </div>
+                <div id="saisie-nom" class="row">
+                    <div class="col-md-9">        
+                        <input class="form-control" maxlength="50" width=50px
+                        id="input-nom-du-joueur" placeholder="Mon nom" required="true" value=""/>
+                    </div>
+                    <div class="col">        
+                        <button type="button" class="btn btn-primary btn-calculate btn-block" onclick="onClickValiderLeNom()">
+                            <span class="icon">️👌</span></button>
+                    </div>                
+                 </div>
+                <p></p>
+                <h5 id="matiere-0">Liste des joueurs connectés</h5>
+                <div class="row">
+                </div>
+                <div class="row">
+                </div>
+                <div id="zone-liste-joueurs-connectes">
+                    <ul><li>
+                        <svg width="16" height="16">
+                            <rect width="16" height="16" style="fill: #EEFFEE;" stroke="black" stroke-width="2"  />
+                        </svg>
+                        Robert <i>en attente</i>
+                        </li>
+                        <li>Anissa <i>dans le jeu</i></li>
+                    </ul>
+                </div>
+                </div>
+                <p></p>
+                <button id="enterInGameButton" type="button" class="btn btn-primary btn-save btn-block" onclick="onClickEntrerDansLeJeu()">Entrer dans le jeu</button>
+        </div>
+    </div>
+    <br>
+</div>
+
+<canvas id="canvas" style="border:5px solid lightgrey; display:block;">
+    Your browser does not support the HTML5 canvas tag.
+</canvas>
+
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page d'accueil</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <h1>Bienvenue sur le serveur Node.js</h1>
+    <p>Ceci est une page HTML servie par un serveur Node.js.</p>
+    <button onclick="fetchData()">Charger des données REST</button>
+    <div id="data"></div>
+
+    <script>
+        function fetchData() {
+            fetch('/api/data')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('data').innerHTML = `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+                })
+                .catch(error => console.error('Erreur:', error));
+        }
+    </script>
+	<script src="js/joy.js"></script>
+	
+		<!-- Example of FIXED or ABSOLUTE position -->
+		<div id="joy3Div" style="width:200px;height:200px;margin:50px;position:fixed;bottom:30px;left:50px;"></div>
+		<div style="position:fixed;bottom:125px;left:750px;">
+			Posizione X:<input id="joy3PosizioneX" type="text" /><br />
+			Posizione Y:<input id="joy3PosizioneY" type="text" /><br />
+			Direzione:<input id="joy3Direzione" type="text" /><br />
+			X :<input id="joy3X" type="text" /></br>
+			Y :<input id="joy3Y" type="text" />
+		</div>
+
+	<SCRIPT>
+	
+	
+var joy3IinputPosX = document.getElementById("joy3PosizioneX");
+var joy3InputPosY = document.getElementById("joy3PosizioneY");
+var joy3Direzione = document.getElementById("joy3Direzione");
+var joy3X = document.getElementById("joy3X");
+var joy3Y = document.getElementById("joy3Y");
+
+	
+	var Joy3 = new JoyStick('joy3Div', {}, function(stickData) {
+    joy3IinputPosX.value = stickData.xPosition;
+    joy3InputPosY.value = stickData.yPosition;
+    joy3Direzione.value = stickData.cardinalDirection;
+    joy3X.value = stickData.x;
+    joy3Y.value = stickData.y;
+	console.log("Clic");
+});
+
+	
+/*	var joy3Param = { "title": "joystick3" };
+var Joy3 = new JoyStick('joy3Div', joy3Param);
+
+var joy3IinputPosX = document.getElementById("joy3PosizioneX");
+var joy3InputPosY = document.getElementById("joy3PosizioneY");
+var joy3Direzione = document.getElementById("joy3Direzione");
+var joy3X = document.getElementById("joy3X");
+var joy3Y = document.getElementById("joy3Y");
+
+setInterval(function(){ joy3IinputPosX.value=Joy3.GetPosX(); }, 50);
+setInterval(function(){ joy3InputPosY.value=Joy3.GetPosY(); }, 50);
+setInterval(function(){ joy3Direzione.value=Joy3.GetDir(); }, 50);
+setInterval(function(){ joy3X.value=Joy3.GetX(); }, 50);
+setInterval(function(){ joy3Y.value=Joy3.GetY(); }, 50);
+*/	
+	</SCRIPT>
+
+</body>
+</html>

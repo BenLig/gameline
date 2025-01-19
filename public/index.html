@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+<script>  
+let module = [];
+let stoneImg = new Image();
+stoneImg.src = "img/stones.png";
+
+</script>
+<script src="js/Drawing.js"></script>
+<script src="js/GameObjects.js"></script>
+</head>
+
+<body id="box" onload="">
+    <canvas id="gameCanvas" style="border:0px solid lightgrey; display:block;">
+        Your browser does not support the HTML5 canvas tag.
+    </canvas>
+    <script>
+
+// Redimensionner le canvas en fonction de la taille de l'écran
+function resizeCanvas() {
+    const largeur = document.documentElement.clientWidth;
+    const hauteur = document.documentElement.clientHeight;
+
+    canvas.width = largeur; // window.innerWidth;  // Largeur du canvas égale à la largeur de l'écran
+    canvas.height = hauteur; //window.innerHeight;  // Hauteur du canvas égale à la hauteur de l'écran
+    windowData.canvasWidth = canvas.width;
+    windowData.canvasHeight = canvas.height;
+    windowData.viewPortWidth = Math.min(windowData.gameWidth, windowData.canvasWidth);
+    windowData.viewPortHeight = Math.min(windowData.gameHeight, windowData.canvasHeight);
+}
+
+const windowData = { 
+    gameWidth:800, gameHeight:400, 
+    translateX:0, translateY:0, 
+    canvasWidth:null, canvasHeight:null 
+};
+
+let oldTimeStamp = null;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const context = canvas.getContext('2d');
+resizeCanvas();
+
+//const SCENE_WIDTH = 800; // Largeur de la scène virtuelle
+//const SCENE_HEIGHT = 600; // Hauteur de la scène virtuelle
+//canvas.width = SCENE_WIDTH; // window.innerWidth;  // Largeur du canvas égale à la largeur de l'écran
+//canvas.height = SCENE_HEIGHT; //window.innerHeight;  // Hauteur du canvas égale à la hauteur de l'écran
+
+//const VIEWPORT_WIDTH = 400; 
+//const VIEWPORT_HEIGHT = 300;
+
+
+
+let player = new PlayerClient(windowData, context, { x:100, y:100, r:0, color:'#00EEEE', name:'Ben'} );
+let gameObjects = [ 
+    player,
+    new Stone(1, windowData, context, 100, 100, 50, 50, 0, 3, 20),
+    new Stone(1, windowData, context, 200, 100, 50, 50, -1, -1, 20)
+];
+
+
+// Exemple d'objets dans la scène (pour démonstration)
+const objects = [
+  { x: 100, y: 100, size: 20 },
+  { x: 700, y: 500, size: 30 },
+  { x: 400, y: 300, size: 40 }
+];
+
+// Gestion des mouvements du joueur
+document.addEventListener('keydown', (event) => {
+  switch (event.key) {
+    case 'ArrowUp':
+      player.y -= player.speed;
+      break;
+    case 'ArrowDown':
+      player.y += player.speed;
+      break;
+    case 'ArrowLeft':
+      player.left = true;
+      break;
+    case 'ArrowRight':
+        player.right = true;
+     break;
+  }
+});
+
+// Gestion des mouvements du joueur
+document.addEventListener('keyup', (event) => {
+  switch (event.key) {
+    case 'ArrowUp':
+      player.y -= player.speed;
+      break;
+    case 'ArrowDown':
+      player.y += player.speed;
+      break;
+    case 'ArrowLeft':
+      player.left = false;
+      break;
+    case 'ArrowRight':
+        player.right = false;
+     break;
+  }
+});
+
+function calculateTranslation() {
+     // Gestion du "wrap-around" des coordonnées
+    //console.log("x : " + player.x);
+   
+    const margin = 100;
+    if (player.x - windowData.translateX > windowData.viewPortWidth - margin) {
+        windowData.translateX = player.x - (windowData.viewPortWidth - margin);
+    } else if (player.x - windowData.translateX < margin) {
+        windowData.translateX = player.x - margin;
+    }
+
+    if (player.y - windowData.translateY > windowData.viewPortHeight - margin) {
+        windowData.translateY = player.y - (windowData.viewPortHeight - margin);
+    } else if (player.y - windowData.translateY < margin) {
+        windowData.translateY = player.y - margin;
+    }
+    
+    //console.log("x : " + player.x);
+    //console.log("Translate X : " + windowData.translateX);
+}
+
+// Fonction pour gérer les coordonnées "wrap-around"
+function wrapCoord(coord, max, translate) {
+    let hasChanged = false;
+    let wrappedCoord = coord;
+    if (coord < 0) { 
+        wrappedCoord = coord + max;
+        if (translate != null) translate += max;
+        hasChanged = true;
+    }
+    if (coord >= max) {
+        wrappedCoord = coord - max;
+        if (translate != null) translate -= max;
+        hasChanged = true;
+    }
+  return { hasChanged, wrappedCoord, newTranslate:translate };
+}
+
+// Fonction pour dessiner la scène
+function drawScene() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+		
+  context.strokeStyle = "gray";
+  ctx.strokeRect(0, 0, windowData.viewPortWidth, windowData.viewPortHeight);
+
+// Dessiner les objets avec effet de wrap-around
+gameObjects.forEach((obj) => {
+    drawWrappedObject(obj);
+});
+//player.drawWithTrans();//player.x - offsetX, player.y - offsetY);
+
+  // Dessiner le joueur (toujours au centre de l'écran)
+  //drawPlayer(windowData.viewPortWidth / 2, windowData.viewPortHeight / 2);
+}
+
+// Fonction pour dessiner un objet avec wrap-around
+function drawWrappedObject(obj) {
+  const wrappedOffsets = [
+    { x: 0, y: 0 }, // Position normale
+    { x: -windowData.gameWidth, y: 0 }, // Gauche
+    { x: windowData.gameWidth, y: 0 }, // Droite
+    { x: 0, y: -windowData.gameHeight }, // Haut
+    { x: 0, y: windowData.gameHeight }, // Bas
+    { x: -windowData.gameWidth, y: -windowData.gameHeight }, // Haut-gauche
+    { x: windowData.gameWidth, y: -windowData.gameHeight }, // Haut-droite
+    { x: -windowData.gameWidth, y: windowData.gameHeight }, // Bas-gauche
+    { x: windowData.gameWidth, y: windowData.gameHeight } // Bas-droite
+  ];
+
+  wrappedOffsets.forEach((wrap) => {
+    const drawX = obj.x - windowData.translateX + wrap.x;
+    const drawY = obj.y - windowData.translateY + wrap.y;
+
+    if (
+      drawX + obj.width >= 0 &&
+      drawX /*- obj.width*/ <= windowData.viewPortWidth &&
+      drawY + obj.height >= 0 &&
+      drawY /*- obj.height*/ <= windowData.viewPortHeight
+    ) {
+      obj.drawWithTrans(wrap);
+      console.log(obj.type + " / y = " + obj.y + " / transY = " + windowData.translateY);
+    }
+  });
+
+}
+
+// Boucle de jeu
+function gameLoop(timeStamp) {
+     // Calculate the number of seconds passed since the last frame
+     if (oldTimeStamp == null) {
+            oldTimeStamp = timeStamp;
+        }
+        secondsPassed = (timeStamp - oldTimeStamp) / 1000;
+        oldTimeStamp = timeStamp;
+    //player.update(secondsPassed);
+    gameObjects.forEach((obj) => {
+        obj.update(secondsPassed, wrapCoord);
+    });
+
+    calculateTranslation();
+    drawScene();
+    requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+    </script>
+    
+</body>
+</html>

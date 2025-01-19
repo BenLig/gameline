@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+
+        <title>HTML5 Game</title>
+        <meta name="description" content="A basic HTML5 game">
+        <meta name="author" content="[Your name]">
+		<link rel="stylesheet" href="css/style.css">
+	</head>
+
+	<body onLoad="init()">
+		
+        <!--Your canvas will come here -->
+		<canvas id="canvas" style="border:0px solid lightgrey;" width="100%">
+			Your browser does not support the HTML5 canvas tag.
+		</canvas>
+		<script>
+			let module = [];
+		</script>
+		<script src="js/Button.js"></script>
+		<script src="js/GameObjects.js"></script>
+		<script src="js/Drawing.js"></script>
+		<script src="js/ServerComm.js"></script>
+		<script>
+            "use strict";
+			let canvas;
+			let context;
+			let localPlayer;
+			let secondsPassed = 0;
+			let oldTimeStamp = 0;
+			let movingSpeed = 50;
+			let bLeft, bRight, bFire, mvtButtons;
+			let gameObjects, stoneImg;
+			let explode, explodeBullets, explosions = [];
+			const imageCoeur = new Image();
+			imageCoeur.src = 'img/coeur.png';
+			let serverComm;
+			let windowData = { translateX:0, translateY:0, 
+							   canvasWidth:null, canvasHeight:null, 
+							   gameWidth:1500, gameHeight:500 };
+
+			// Redimensionner le canvas en fonction de la taille de l'écran
+			function resizeCanvas() {
+				canvas.width = window.innerWidth;  // Largeur du canvas égale à la largeur de l'écran
+				canvas.height = window.innerHeight;  // Hauteur du canvas égale à la hauteur de l'écran
+				windowData.canvasWidth = canvas.width;
+				windowData.canvasHeight = canvas.height;
+				context.translate(-windowData.translateX,-windowData.translateY);
+				updateButtonPosition();
+			}
+
+			function updateButtonPosition() {
+				bLeft.setPosition(20, canvas.height - 75, 100, 50); 
+				bRight.setPosition(150, canvas.height - 75, 100, 50); 
+				bFire.setPosition(canvas.width-125, canvas.height - 75, 100, 50); 
+			}
+
+			function init() {
+				//Connexion au serveur
+				serverComm = new ServerComm(handleServerMessage);
+				serverComm.init();
+
+				// Get a reference to the canvas
+				canvas = document.getElementById('canvas');
+				context = canvas.getContext('2d');
+				// Appeler la fonction resizeCanvas lors du redimensionnement de la fenêtre
+				window.addEventListener("resize", resizeCanvas);
+				
+				stoneImg = new Image();
+				stoneImg.src = "img/stones.png";
+
+				for (var i = 0;i<100;i++) {
+					var angle = Math.random()*Math.PI*2;
+					var length = Math.random()*(canvas.width/3) + 5;
+					var myx=(canvas.width/2)+Math.sin(angle)*length;
+					var myy=(canvas.height/2)-Math.cos(angle)*length;
+					drawArrow(context,myx,myy,myx+length/6*Math.sin(angle),myy-length/6*Math.cos(angle),length/30,length/30,'#c0392b');
+				}
+				explode = new Image();
+				explode.src = canvas.toDataURL("image/png");
+
+				context.clearRect(0, 0, canvas.width, canvas.height);
+
+				for (var i = 0;i<200;i++) {
+					var angle = Math.random()*Math.PI*2;
+					var length = Math.random()*(canvas.width/5) + 1;
+					var myx=(canvas.width/2)+Math.sin(angle)*length;
+					var myy=(canvas.height/2)-Math.cos(angle)*length;
+					drawArrow(context,myx,myy,myx+length/6*Math.sin(angle),myy-length/6*Math.cos(angle),length/30,length/30,'#c039ff');
+				}
+				explodeBullets = new Image();
+				explodeBullets.src = canvas.toDataURL("image/png");
+
+				bLeft = new Button(context, windowData, "#ccccff", "#b3b3ff"); 
+				bRight = new Button(context, windowData, "#ccccff", "#b3b3ff"); 
+				bFire = new Button(context, windowData, "#ff8080", "#ff9999"); 
+				mvtButtons = [ bLeft, bRight, bFire];
+
+				canvas.addEventListener('touchstart', handleTouchStart, false);
+				//canvas.addEventListener('touchmove', handleTouchMove, false);
+				canvas.addEventListener('touchend', handleTouchEnd, false);
+				//localPlayer = new Player(windowData, context, 250, 50, 0, '#1111FF', callBackPlayerOutOfBounds);
+
+				document.addEventListener('keydown', function(event) {
+					// Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
+					if (event.key === "ArrowLeft") {
+						bLeft.isPressed = true;
+						let mvt = { text:"LEFT", value:"true" };
+						serverComm.sendMessage(mvt)						
+					}
+					else if (event.key === "ArrowRight") {
+						bRight.isPressed = true;
+						let mvt = { text:"RIGHT", value:"true" };
+						serverComm.sendMessage(mvt)						
+
+					} else if (event.key === " ") {
+						if (! bFire.isPressed) {
+							bFire.isPressed = true;
+							let mvt = { text:"FIRE", value:"true" };
+							serverComm.sendMessage(mvt)			
+						}
+					}
+				});
+				document.addEventListener('keyup', function(event) {
+					// Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
+					if (event.key === "ArrowLeft") {
+						bLeft.isPressed = false;
+						let mvt = { text:"LEFT", value:"false" };
+						serverComm.sendMessage(mvt)						
+					} else if (event.key === "ArrowRight") {
+						bRight.isPressed = false;
+						let mvt = { text:"RIGHT", value:"false" };
+						serverComm.sendMessage(mvt)						
+					} else if (event.key === " ") {
+						bFire.isPressed = false;
+						bFire.wasPressed = false;
+						let mvt = { text:"FIRE", value:"false" };
+						serverComm.sendMessage(mvt)			
+					}
+				});
+
+				resizeCanvas();
+				updateButtonPosition();
+
+				window.requestAnimationFrame(gameLoop);
+			}
+			
+			function handleTouchStart(event) {
+				event.preventDefault();
+				for (let iEvt = 0; iEvt < event.touches.length; iEvt++) {
+					let movedX = event.targetTouches[iEvt].pageX;
+					let movedY = event.targetTouches[iEvt].pageY;
+					for (let i = 0; i < mvtButtons.length; i++) {
+						let mvtBt = mvtButtons[i];
+						if (mvtBt.contains(movedX, movedY)) {
+							if (mvtBt == bLeft) {
+								let mvt = { text:"LEFT", value:"true" };
+								serverComm.sendMessage(mvt)						
+							} else if (mvtBt == bRight) {
+								let mvt = { text:"RIGHT", value:"true" };
+								serverComm.sendMessage(mvt)						
+							} else if (mvtBt == bFire) {
+								let mvt = { text:"FIRE", value:"true" };
+								serverComm.sendMessage(mvt)						
+							}
+							mvtBt.isPressed = true;
+							mvtBt.event = event.targetTouches[iEvt].identifier;
+						}
+					}
+				}
+			}
+
+			function handleTouchEnd(event) {
+				event.preventDefault();
+				for (let iEvt = 0; iEvt < event.changedTouches.length; iEvt++) {
+					for (let i = 0; i < mvtButtons.length; i++) {
+						let mvtBt = mvtButtons[i];
+						if (mvtBt.event == event.changedTouches[iEvt].identifier) {
+							mvtBt.isPressed = false;
+							mvtBt.wasPressed = false;
+							mvtBt.event = null;
+							if (mvtBt == bLeft) {
+								let mvt = { text:"LEFT", value:"false" };
+								serverComm.sendMessage(mvt)						
+							} else if (mvtBt == bRight) {
+								let mvt = { text:"RIGHT", value:"false" };
+								serverComm.sendMessage(mvt)						
+							} else if (mvtBt == bFire) {
+								let mvt = { text:"FIRE", value:"false" };
+								serverComm.sendMessage(mvt)						
+							}
+						}	
+					}
+				}
+			}
+
+			function draw(secondsPassed, timeStamp){
+				//context.clearRect(0, 0, canvas.width, canvas.height);
+				context.fillStyle = "#EEEEEE";
+				context.fillRect(0, 0, windowData.gameWidth, windowData.gameHeight);
+				context.strokeStyle = "#999999";
+				context.lineWidth=5;
+				context.strokeRect(0, 0, windowData.gameWidth, windowData.gameHeight);
+				
+				if (localPlayer.x - windowData.translateX > windowData.canvasWidth - 100 
+						&& windowData.translateX + windowData.canvasWidth < windowData.gameWidth) {
+					windowData.translateX += 2;
+					context.translate(-2,0);
+				} else if (localPlayer.x - windowData.translateX < 100 
+						&& windowData.translateX > 0) {
+					windowData.translateX -= 2;
+					context.translate(+2,0);
+				}
+
+				if (localPlayer.y - windowData.translateY > windowData.canvasHeight - 100 
+						&& windowData.translateY + windowData.canvasHeight < windowData.gameHeight) {
+					windowData.translateY += 2;
+					context.translate(0, -2);
+				} else if (localPlayer.y - windowData.translateY < 100 
+						&& windowData.translateY > 0) {
+					windowData.translateY -= 2;
+					context.translate(0, +2);
+				}
+				
+				for(var e=0;e<explosions.length;e++) {
+					var myimg;
+					if (explosions[e].ty==1) {
+						myimg = explode;
+					} else {
+						myimg = explodeBullets;
+					}
+					context.globalAlpha =1-(explosions[e].t/(canvas.height/2));
+					context.drawImage(myimg,
+										explosions[e].x-explosions[e].t/2,
+										explosions[e].y-explosions[e].t/2,
+										explosions[e].t,
+										explosions[e].t);
+					context.globalAlpha=1;
+					 
+				}
+
+				for(var e=0;e<explosions.length;e++) {
+					explosions[e].t += 2;
+					if (explosions[e].t>canvas.height/2) {
+						explosions.splice(e,1);
+					}
+				}
+
+				for (let i = 0; i < gameObjects.length; i++) {
+					let obj = gameObjects[i];
+					if (!obj.isDestroyed) {
+						obj.draw();
+					}
+				}
+
+				for (let i = 0; i < mvtButtons.length; i++) {
+					mvtButtons[i].draw();
+				}
+
+				//Restituer les coeurs (1 coeur = 2 vies)
+				for (let i = 0; i < Math.floor(localPlayer.lives/2); i++) {
+					context.drawImage(imageCoeur, 10+10*i+windowData.translateX, 10+windowData.translateY, 10, 10);
+				}
+				if (localPlayer.lives % 2 != 0) {
+					context.drawImage(imageCoeur, 0, 0, imageCoeur.width/2+2, imageCoeur.height,
+								  10+10*Math.floor(localPlayer.lives/2)+windowData.translateX, 10+windowData.translateY, 5, 10);
+				}
+			}
+
+			function isPlayerOutOfBounds(localPlayer) {
+				if (localPlayer.appearLeft) {
+					context.translate(windowData.translateX, 0);
+					windowData.translateX = 0;
+				} 
+				if (localPlayer.appearRight) {
+					windowData.translateX = Math.max(0, windowData.gameWidth - windowData.canvasWidth);
+					context.translate(-windowData.translateX, 0);
+				}
+				if (localPlayer.appearTop) {
+					context.translate(0, windowData.translateY);
+					windowData.translateY = 0;
+				} 
+				if (localPlayer.appearBottom) {
+					windowData.translateY = Math.max(0, windowData.gameHeight - windowData.canvasHeight);
+					context.translate(0, -windowData.translateY);
+				}
+			}
+
+			function findGameObjectById(id) {
+				for (let i = 0; i < gameObjects.length; i++) {
+						let obj = gameObjects[i];
+						if (!obj.isDestroyed && obj.id == id) {
+							return obj;
+						}
+					}
+				return null;
+			}
+			
+			function gameLoop(timeStamp) {
+				if (localPlayer != null) {
+					// Calculate the number of seconds passed since the last frame
+					secondsPassed = (timeStamp - oldTimeStamp) / 1000;
+					oldTimeStamp = timeStamp;
+					for (let i = 0; i < gameObjects.length; i++) {
+						let obj = gameObjects[i];
+						if (!obj.isDestroyed) {
+							obj.collision.newCollision = false;
+							obj.update(secondsPassed);
+							if (obj == localPlayer) {
+								isPlayerOutOfBounds(localPlayer);
+							}
+						}
+					}
+					draw(secondsPassed, timeStamp);
+				}
+				window.requestAnimationFrame(gameLoop);
+			}
+
+			function handleServerMessage(message) {
+				//console.log(serverComm.id + " - reçu ");
+				console.log(message);
+				if (message.text == 'NEW PLAYER') {
+					const p = new PlayerClient(windowData, context, message);					
+					gameObjects.push(p);
+					if (localPlayer == null && p.id == serverComm.id) {
+						localPlayer = p;
+					}
+				} else if (message.text == 'NEW BULLET') {
+					let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color);					
+					gameObjects.push(bullet);
+				} else if (message.text == 'NEW STONE') {
+					let stone = new Stone(message.id, windowData, context, message.x, message.y, message.width, message.height, message.vx, message.vy, message.speed);					
+					gameObjects.push(stone);
+				} else if (message.text == 'NEW EXPLOSION') {
+					explosions.push(new Explosion(message.x,message.y,message.t));
+					if (message.idOfDestroyedObj != null) {
+						let obj = findGameObjectById(message.idOfDestroyedObj);
+						if (obj != null) { 
+							obj.isDestroyed = true
+						}
+					}
+				} else if (message.text == 'SET GAME DATA') {
+					windowData.gameWidth = message.gameWidth;
+					windowData.gameHeight = message.gameHeight;
+				} else if (message.text == 'UPDATE OBJECT') {
+					let obj = findGameObjectById(message.id);
+					if (obj != null) { 
+						obj.updateFromJson(message);
+						if (obj == localPlayer) {
+							isPlayerOutOfBounds(localPlayer);
+						}
+					}
+				} else if (message.text == 'PLAYER DIES') {
+					for (let n = -100; n < 100; n+=10) {
+						for (let m = -100; m < 100; m+=10) {
+							explosions.push(new Explosion(message.x+n*2,message.y,1));
+							explosions.push(new Explosion(message.x,message.y+m*2,1));
+						}
+					}
+					let obj = findGameObjectById(message.id);
+					if (obj != null) {
+						obj.lives = 0; 
+						obj.isDestroyed = true
+					}
+				} 
+			}
+						
+        </script>
+    </body>
+</html>

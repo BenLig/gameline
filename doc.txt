@@ -1,0 +1,26 @@
+Le jeux fonctionne avec un serveur et n clients
+
+Le serveur est composé de :
+ - script.js => le script principal qui initie les connexions avec les clients 
+ - game.js => le script qui gère les objets du jeu et les interactions avec les cliens
+
+ Le client est composé de :
+
+
+ Les objets suivants sont partagés :
+
+Le protocole de communication avec le client est :
+
+- le client demande une connexion via ServerComm.js et demande "GET ID"
+- le serveur répond via script.js avec l'ID
+- le client repond avec "ID SET" et l'ID
+- le serveur vérifie l'ID et prévient game.js qui :
+   o sur "onConnectedPlayer", envoie au client "SET GAME DATA" puis à tous un "NEW PLAYER" à l'état INIT
+   o le serveur envoie aussi l'ensemble des players existants quelque soit leur statut / état isDestroyed 
+   o afin que le client sache tous ceux qui sont connectés
+- le client doit ensuite envoyer le nom par "SET PLAYER NAME"
+- le serveur passe l'état du joueur à "WAITING" et envoie à tous le nom par "UPDATE OBJECT" 
+- le client doit envoyer "ENTER IN GAME" pour dire qu'il est veut démarrer, il efface tous ses
+  objets du jeu sauf lui-même
+- à ce momemt le serveur envoie au client tous les objets en cours (sauf le player) non destroyed 
+  puis à tous envoie le joueur à l'état "IN_GAME" de ce joueur
