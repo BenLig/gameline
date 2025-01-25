@@ -6,11 +6,21 @@ let bLeft, bRight, bFire, mvtButtons;
 let explode, explodeBullets, explosions = [];
 var shake = new Shake();
 let messages = [];
+// Les coordonnées sont repositionnées si elles sortent de l'écran par la classe WrapCoord
+// celles du joueur est "noWrapCoord" car c'est le serveur qui les gère et qui prévient le client 
+// afin d'être parfaitement synchronisé et bien gérer le repositionnement de la translation
+// par contre pour les autres objets, c'est le client qui les gère
+let wrapCoord;
+let noWrapCoord = new NoWrapCoord();
 
 const imageCoeur = new Image();
 imageCoeur.src = 'img/coeur.png';
 let windowData = { translateX:0, translateY:0, 
                    canvasWidth:null, canvasHeight:null };
+
+//Permet d'avoir un effet d'affichage fluide lorsque le viewport ne restitue
+//qu'une partie de la scène de jeu. Mis à jour avec le redimensionnement de l'écran. 
+let wrappedOffsets = [ ];
 
 // Redimensionner le canvas en fonction de la taille de l'écran
 function resizeCanvas() {
@@ -21,16 +31,33 @@ function resizeCanvas() {
     canvas.height = hauteur; //window.innerHeight;  // Hauteur du canvas égale à la hauteur de l'écran
     windowData.canvasWidth = canvas.width;
     windowData.canvasHeight = canvas.height;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.translate(-windowData.translateX,-windowData.translateY);
+
+    windowData.viewPortWidth = Math.min(windowData.gameWidth, windowData.canvasWidth);
+    windowData.viewPortHeight = Math.min(windowData.gameHeight, windowData.canvasHeight);
+
+    //Le jeu peut être plus petit que le canvas
+    windowData.needToclearBorder = (windowData.gameWidth < largeur || windowData.gameHeight < hauteur);    
+    
+    wrappedOffsets = [
+        { x: 0, y: 0 }, // Position normale
+        { x: -windowData.gameWidth, y: 0 }, // Gauche
+        { x: windowData.gameWidth, y: 0 }, // Droite
+        { x: 0, y: -windowData.gameHeight }, // Haut
+        { x: 0, y: windowData.gameHeight }, // Bas
+        { x: -windowData.gameWidth, y: -windowData.gameHeight }, // Haut-gauche
+        { x: windowData.gameWidth, y: -windowData.gameHeight }, // Haut-droite
+        { x: -windowData.gameWidth, y: windowData.gameHeight }, // Bas-gauche
+        { x: windowData.gameWidth, y: windowData.gameHeight } // Bas-droite
+      ];
+    
     updateButtonPosition();
 }
 
 function updateButtonPosition() {
-    bLeft.setPosition(20, canvas.height - 75, 100, 70); 
-    bReturn.setPosition(130, canvas.height - 75, 45, 70); 
-    bRight.setPosition(185, canvas.height - 75, 100, 70); 
-    bFire.setPosition(canvas.width-130, canvas.height - 75, 90, 70); 
+    bLeft.setPosition(20, canvas.height - 75, 110, 70); 
+    bReturn.setPosition(canvas.width-235, canvas.height - 75, 80, 70); 
+    bRight.setPosition(165, canvas.height - 75, 110, 70); 
+    bFire.setPosition(canvas.width-130, canvas.height - 75, 110, 70); 
 }
 
 // Lorsque le joueur a été créé sans nom, il est à l'état INIT
@@ -97,8 +124,6 @@ function initGameRun() {
     explodeBullets = new Image();
     explodeBullets.src = canvas.toDataURL("image/png");
 
-    resizeCanvas();
-    context.clearRect(0, 0, canvas.width, canvas.height);
     canvas.addEventListener('touchstart', handleTouchStart, false);
     //canvas.addEventListener('touchmove', handleTouchMove, false);
     canvas.addEventListener('touchend', handleTouchEnd, false);
@@ -146,12 +171,11 @@ function initGameRun() {
             bFire.wasPressed = bFire.isPressed;
             bFire.isPressed = false;
             updateClientPlayerFireState(false);
-            //let mvt = { text:"FIRE", value:"false" };
-            //serverComm.sendMessage(mvt)			
         }
     });
 
     resizeCanvas();
+    context.clearRect(0, 0, canvas.width, canvas.height);
     updateButtonPosition();
 }
 
@@ -226,6 +250,22 @@ function handleTouchEnd(event) {
     }
 }
 
+function drawWrappedObject(obj) {
+    wrappedOffsets.forEach((wrap) => {
+        const drawX = obj.x - windowData.translateX + wrap.x;
+        const drawY = obj.y - windowData.translateY + wrap.y;
+    
+        if (
+          drawX + obj.width >= 0 &&
+          drawX /*- obj.width*/ <= windowData.viewPortWidth &&
+          drawY + obj.height >= 0 &&
+          drawY /*- obj.height*/ <= windowData.viewPortHeight
+        ) {
+          obj.draw(wrap);
+        }
+    });
+}
+
 function draw(secondsPassed, timeStamp){
     context.fillStyle = "#EEEEEE";
     context.fillRect(0, 0, windowData.gameWidth, windowData.gameHeight);
@@ -233,62 +273,24 @@ function draw(secondsPassed, timeStamp){
     context.lineWidth=5;
     context.strokeRect(0, 0, windowData.gameWidth, windowData.gameHeight);
     //Le jeu peut être plus petit que le canvas
-    context.clearRect(0, windowData.gameHeight, canvas.width, canvas.height);
-    context.clearRect(windowData.gameWidth, 0, canvas.width, canvas.height);
-   
+    if (windowData.needToclearBorder) {    
+        context.clearRect(0, windowData.gameHeight, canvas.width, canvas.height);
+        context.clearRect(windowData.gameWidth, 0, canvas.width, canvas.height);
+    }
+
     /*context.font = "10px Verdana";
     context.fillStyle = "green";
     context.fillText(`${windowData.canvasWidth} - ${canvas.width} - ${windowData.translateX}`, 250 + windowData.translateX, 150 + windowData.translateY);
     context.fillText(`${windowData.canvasHeight} - ${canvas.height} - ${windowData.translateY}`, 250 + windowData.translateX, 170 + windowData.translateY);*/
 
-    if (localPlayer.x - windowData.translateX > windowData.canvasWidth - 100 
-            && windowData.translateX + windowData.canvasWidth < windowData.gameWidth) {
-        windowData.translateX += 2;
-        context.translate(-2,0);
-    } else if (localPlayer.x - windowData.translateX < 100 
-            && windowData.translateX > 0) {
-        windowData.translateX -= 2;
-        context.translate(+2,0);
-    }
-
-    if (localPlayer.y - windowData.translateY > windowData.canvasHeight - 100 
-            && windowData.translateY + windowData.canvasHeight < windowData.gameHeight) {
-        windowData.translateY += 2;
-        context.translate(0, -2);
-    } else if (localPlayer.y - windowData.translateY < 100 
-            && windowData.translateY > 0) {
-        windowData.translateY -= 2;
-        context.translate(0, +2);
-    }
-    
     for(var e=0;e<explosions.length;e++) {
-        let exp = explosions[e];
-        if (exp.type == 1) {
-            myimg = explode;
-        } else {
-            myimg = explodeBullets;
-        }
-        context.globalAlpha =1-(exp.t/exp.size);
-        context.drawImage(myimg,
-            exp.x-exp.t/2,
-            exp.y-exp.t/2,
-            exp.t,
-            exp.t);
-        context.globalAlpha=1;
-    }
-
-    for(var e=0;e<explosions.length;e++) {
-        let exp = explosions[e];
-        exp.t += exp.speed * secondsPassed;
-        if (exp.t>exp.size) {
-            explosions.splice(e,1);
-        }
+        drawWrappedObject(explosions[e]);
     }
 
     for (let i = 0; i < gameObjects.length; i++) {
         let obj = gameObjects[i];
         if (!obj.isDestroyed) {
-            obj.draw();
+            drawWrappedObject(obj);
         }
     }
 
@@ -296,58 +298,47 @@ function draw(secondsPassed, timeStamp){
     for (let i = 0; i < mvtButtons.length; i++) {
         mvtButtons[i].draw();
     }
+
+    //Restituer les coeurs (1 coeur = 2 vies, 1/2 coeur = 1/2 vie) les coeurs restans sont en transparence
     context.globalAlpha = 1;
-    
-    //Restituer les coeurs (1 coeur = 2 vies)
+    let halfPlayerLives = Math.floor(localPlayer.lives/2);
     for (let i = 0; i < Player.halfDefaultLives; i++) {
-        let halfLives = Math.floor(localPlayer.lives/2);
-        if (i < halfLives) {
-            context.drawImage(imageCoeur, 10+10*i+windowData.translateX, 10+windowData.translateY, 10, 10);
-        } else if (i >= halfLives) {
+        if (i < halfPlayerLives) {
+            context.drawImage(imageCoeur, 10+10*i, 10, 10, 10);
+        } else if (i >= halfPlayerLives) {
             context.globalAlpha = 0.25;
-            context.drawImage(imageCoeur, 10+10*i+windowData.translateX, 10+windowData.translateY, 10, 10);        
+            context.drawImage(imageCoeur, 10+10*i, 10, 10, 10);        
         }
     }
-
+    //Demi coeur si besoin
     context.globalAlpha = 1;
     if (localPlayer.lives % 2 != 0) {
-        context.drawImage(imageCoeur, 0, 0, imageCoeur.width/2+2, imageCoeur.height,
-                      10+10*Math.floor(localPlayer.lives/2)+windowData.translateX, 10+windowData.translateY, 5, 10);
+        context.drawImage(imageCoeur, 0, 0, imageCoeur.width/2+2, imageCoeur.height, 10+10*halfPlayerLives, 10, 5, 10);
         context.globalAlpha = 0.25;
-        context.drawImage(imageCoeur, imageCoeur.width/2+2, 0, imageCoeur.width/2+2, imageCoeur.height,
-                        15+10*Math.floor(localPlayer.lives/2)+windowData.translateX, 10+windowData.translateY, 5, 10);
+        context.drawImage(imageCoeur, imageCoeur.width/2+2, 0, imageCoeur.width/2+2, imageCoeur.height, 15+10*halfPlayerLives, 10, 5, 10);
         context.globalAlpha = 1;
     }
 
     context.font = "12px Verdana";
     context.fillStyle = "black";
     for (let i = 0; i < messages.length; i++) {
-        messages[i].draw(secondsPassed, 10+windowData.translateX, 40+i*12+windowData.translateY);
+        messages[i].draw(secondsPassed, 10, 40+i*12);
     }
     for (let i = 0; i < messages.length; i++) {
         if (! messages[i].activated) {
             messages.splice(i,1)
         }
     }
-}
 
-function isPlayerOutOfBounds(localPlayer) {
-    if (localPlayer.appearLeft) {
-        windowData.translateX = 0;
-        resizeCanvas();
-    } 
-    if (localPlayer.appearRight) {
-        windowData.translateX = Math.max(0, windowData.gameWidth - windowData.canvasWidth);
-        resizeCanvas();
+    //Enlever les explosions passées
+    for(var e=0;e<explosions.length;e++) {
+        let exp = explosions[e];
+        exp.update(secondsPassed);
+        if (exp.t>exp.size) {
+            explosions.splice(e,1);
+        }
     }
-    if (localPlayer.appearTop) {
-        windowData.translateY = 0;
-        resizeCanvas();
-    } 
-    if (localPlayer.appearBottom) {
-        windowData.translateY = Math.max(0, windowData.gameHeight - windowData.canvasHeight);
-        resizeCanvas();
-    }
+
 }
 
 function findGameObjectById(id, all) {
@@ -360,12 +351,33 @@ function findGameObjectById(id, all) {
     return null;
 }
 
+function calculateTranslation() {
+    // Gestion du "wrap-around" des coordonnées
+   //console.log("x : " + player.x);
+  
+   const margin = 150;
+   if (localPlayer.x - windowData.translateX > windowData.viewPortWidth - margin) {
+       windowData.translateX = localPlayer.x - (windowData.viewPortWidth - margin);
+   } else if (localPlayer.x - windowData.translateX < margin) {
+       windowData.translateX = localPlayer.x - margin;
+   }
+
+   if (localPlayer.y - windowData.translateY > windowData.viewPortHeight - margin) {
+       windowData.translateY = localPlayer.y - (windowData.viewPortHeight - margin);
+   } else if (localPlayer.y - windowData.translateY < margin) {
+       windowData.translateY = localPlayer.y - margin;
+   }
+   
+   //console.log("x : " + player.x);
+   //console.log("Translate X : " + windowData.translateX);
+}
+
 function gameLoop(timeStamp) {
     if (localPlayer != null) {
         if (shake.activated) {
             let transXY = shake.translate();
             context.setTransform(1, 0, 0, 1, 0, 0);
-            context.translate(-windowData.translateX-transXY.x,-windowData.translateY-transXY.y);
+            context.translate(-transXY.x,-transXY.y);
         }
 
         // Calculate the number of seconds passed since the last frame
@@ -378,12 +390,14 @@ function gameLoop(timeStamp) {
             let obj = gameObjects[i];
             if (!obj.isDestroyed) {
                 obj.collision.newCollision = false;
-                obj.update(secondsPassed);
                 if (obj == localPlayer) {
-                    isPlayerOutOfBounds(localPlayer);
+                    obj.update(secondsPassed, noWrapCoord);
+                } else {
+                    obj.update(secondsPassed, wrapCoord);
                 }
             }
         }
+        calculateTranslation();
         draw(secondsPassed, timeStamp);
     }
           
@@ -392,7 +406,6 @@ function gameLoop(timeStamp) {
 
 function handleServerMessage(message) {
     //console.log(serverComm.id + " - reçu ");
-    //console.log(message);
     if (message.text == 'PLAYER DELETED') {
         let obj = findGameObjectById(message.id, 1);
         if (obj != null) { 
@@ -404,21 +417,7 @@ function handleServerMessage(message) {
         if (localPlayer != null && localPlayer.id == p.id) { //Le joueur local débute son jeu, on reprend l'objet initial
             localPlayer.updateFromJson(message);
             p = localPlayer;
-            //adapte le translateX/Y
-            if (localPlayer.x + 100 > windowData.canvasWidth && windowData.gameWidth > windowData.canvasWidth) {
-                 windowData.translateX = localPlayer.x - windowData.canvasWidth / 2;
-                if (windowData.translateX + windowData.canvasWidth > windowData.gameWidth) {
-                    windowData.translateX = windowData.gameWidth - windowData.canvasWidth;    
-                }
-            }
-            if (localPlayer.y + 100 > windowData.canvasHeight && windowData.gameHeight > windowData.canvasHeight) {
-                windowData.translateY = localPlayer.y - windowData.canvasHeight / 2;
-                if (windowData.translateY + windowData.canvasHeight > windowData.gameHeight) {
-                    windowData.translateY = windowData.gameHeight - windowData.canvasHeight;    
-                }
-            }
             context.setTransform(1, 0, 0, 1, 0, 0);
-            context.translate(-windowData.translateX,-windowData.translateY);
         } 
         gameObjects.push(p);
         if (localPlayer == null && p.id == serverComm.id) {
@@ -432,13 +431,17 @@ function handleServerMessage(message) {
         }
     
     } else if (message.text == 'NEW BULLET') {
-        let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color);					
+        let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color);
+        bullet.speed = message.speed;					
         gameObjects.push(bullet);
+    } else if (message.text == 'NEW ALIEN') {
+        let alien = new Alien(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.radius, message.innerRadius, message.speed, message.nbBranches);
+        gameObjects.push(alien);
     } else if (message.text == 'NEW STONE') {
         let stone = new Stone(message.id, windowData, context, message.x, message.y, message.width, message.height, message.vx, message.vy, message.speed);					
         gameObjects.push(stone);
     } else if (message.text == 'NEW EXPLOSION') {
-        explosions.push(new Explosion(message.x,message.y,25, message.t, 450, Math.random()*200+(canvas.height/2)-100));
+        explosions.push(new Explosion(message.x,message.y,25, (message.t == 1 ? explode : explodeBullets), 450, Math.random()*200+(canvas.height/2)-100, context, windowData));
         if (message.idOfDestroyedObj != null) {
             let obj = findGameObjectById(message.idOfDestroyedObj);
             if (obj != null) { 
@@ -448,14 +451,17 @@ function handleServerMessage(message) {
     } else if (message.text == 'SET GAME DATA') {
         windowData.gameWidth = message.gameWidth;
         windowData.gameHeight = message.gameHeight;
+        wrapCoord = new WrapCoord(windowData.gameWidth, windowData.gameHeight);
     } else if (message.text == 'UPDATE OBJECT') {
         let obj = findGameObjectById(message.id, 1);
         if (obj != null) { 
             obj.updateFromJson(message);
             if (obj == localPlayer) {
-                localPlayer.right = false;
-                localPlayer.left = false;
-                isPlayerOutOfBounds(localPlayer);
+                //Gère la translation de l'écran si le joueur sort des limites du jeu
+                if (localPlayer.appearLeft) windowData.translateX -= windowData.gameWidth
+                else if (localPlayer.appearRight) windowData.translateX += windowData.gameWidth;
+                if (localPlayer.appearTop) windowData.translateY -= windowData.gameHeight
+                else if (localPlayer.appearBottom) windowData.translateY += windowData.gameHeight;
             }
             if (message.message) {
                 messages.push(new Message(message.message));
@@ -468,8 +474,8 @@ function handleServerMessage(message) {
         let sizeExplosion = canvas.height/2;
         for (let n = -100; n < 100; n+=20) {
             for (let m = -100; m < 100; m+=20) {
-                explosions.push(new Explosion(message.x+n*2,message.y,-50, 1, 300, sizeExplosion));
-                explosions.push(new Explosion(message.x,message.y+m*2,-50, 1, 300, sizeExplosion));
+                explosions.push(new Explosion(message.x+n*2,message.y,-50, explode, 300, sizeExplosion, context, windowData));
+                explosions.push(new Explosion(message.x,message.y+m*2,-50, explode, 300, sizeExplosion, context, windowData));
             }
         }
 

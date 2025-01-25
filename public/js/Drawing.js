@@ -29,7 +29,6 @@ function Message(text) {
     this.time -= secondsPassed;
     this.activated = (this.time > 0);
     context.fillText(this.text, x, y);
-    console.log(this);
   }
 
 }
@@ -52,13 +51,35 @@ function Shake() {
   }
 }
 
-function Explosion(x,y, t, type, speed, size) {
-    this.x=x;
-    this.y=y;
-    this.t=t;
-    this.type=type;
+class Explosion {
+  constructor(x, y, t, myimg, speed, size, context, windowData) {
+    this.x = x;
+    this.y = y;
+    this.myimg = myimg;
+    this.height = this.width = this.t = t;
     this.size = size;
-    this.speed = Math.random() * speed /2 + speed /2;
+    this.speed = Math.random() * speed / 2 + speed / 2;
+    this.context = context;
+    this.windowData = windowData;
+  }
+
+  update(secondsPassed) {
+    this.t += this.speed * secondsPassed;
+    this.height = this.width = this.t;
+  }
+
+  draw(wrap) {
+    let drawX = this.x - this.windowData.translateX + wrap.x;
+    let drawY = this.y - this.windowData.translateY + wrap.y;
+
+    this.context.globalAlpha =1-(this.t/this.size);
+    this.context.drawImage(this.myimg,
+        drawX-this.t/2,
+        drawY-this.t/2,
+        this.t,
+        this.t);
+    this.context.globalAlpha=1;
+  }
 }
 
 function getNegativeColor(hexColor) {

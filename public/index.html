@@ -42,28 +42,25 @@ const windowData = {
     canvasWidth:null, canvasHeight:null 
 };
 
+const wrapCoord =  new WrapCoord( windowData.gameWidth,  windowData.gameHeight); 
+
 let oldTimeStamp = null;
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const context = canvas.getContext('2d');
 resizeCanvas();
 
-//const SCENE_WIDTH = 800; // Largeur de la scène virtuelle
-//const SCENE_HEIGHT = 600; // Hauteur de la scène virtuelle
-//canvas.width = SCENE_WIDTH; // window.innerWidth;  // Largeur du canvas égale à la largeur de l'écran
-//canvas.height = SCENE_HEIGHT; //window.innerHeight;  // Hauteur du canvas égale à la hauteur de l'écran
-
-//const VIEWPORT_WIDTH = 400; 
-//const VIEWPORT_HEIGHT = 300;
-
-
-
-let player = new PlayerClient(windowData, context, { x:100, y:100, r:0, color:'#00EEEE', name:'Ben'} );
+let localPlayer = new PlayerClient(windowData, context, { x:100, y:100, r:0, color:'#00EEEE', name:'Ben'} );
+localPlayer.speed = 0;
 let gameObjects = [ 
-    player,
+    localPlayer,
+//    new Bullet(1, windowData, context,10, 10, 1, 1, '#AABBCC'),
+    new Alien(1, windowData, context, 300, 200, 1, 1, 20, 8, 5, 16),
     new Stone(1, windowData, context, 100, 100, 50, 50, 0, 3, 20),
-    new Stone(1, windowData, context, 200, 100, 50, 50, -1, -1, 20)
+    new Stone(1, windowData, context, 200, 100, 50, 50, -1, -1, 20),
 ];
+
+
 
 
 // Exemple d'objets dans la scène (pour démonstration)
@@ -77,34 +74,49 @@ const objects = [
 document.addEventListener('keydown', (event) => {
   switch (event.key) {
     case 'ArrowUp':
-      player.y -= player.speed;
+    let bullets = gameObjects[1].fire( () => {});
+    bullets.forEach( (newBullet) => {
+                        gameObjects.push(newBullet);
+                        //console.log(obj.x + " / " + obj.y + " / " + obj.radius + " ==> " + objJson.x + " / " + objJson.y + " / " + objJson.nbBranches);
+                    });
+
+
+
+      localPlayer.y -= localPlayer.speed;
       break;
     case 'ArrowDown':
-      player.y += player.speed;
+      gameObjects[1].rotation += 1;
+    localPlayer.y += localPlayer.speed;
       break;
     case 'ArrowLeft':
-      player.left = true;
+    localPlayer.left = true;
       break;
     case 'ArrowRight':
-        player.right = true;
+    localPlayer.right = true;
      break;
   }
 });
+
+let objectsCpt = 0; 
+function getObjectId() {
+    return objectsCpt++;
+}
+
 
 // Gestion des mouvements du joueur
 document.addEventListener('keyup', (event) => {
   switch (event.key) {
     case 'ArrowUp':
-      player.y -= player.speed;
+    localPlayer.y -= localPlayer.speed;
       break;
     case 'ArrowDown':
-      player.y += player.speed;
+    localPlayer.y += localPlayer.speed;
       break;
     case 'ArrowLeft':
-      player.left = false;
+    localPlayer.left = false;
       break;
     case 'ArrowRight':
-        player.right = false;
+    localPlayer.right = false;
      break;
   }
 });
@@ -114,37 +126,20 @@ function calculateTranslation() {
     //console.log("x : " + player.x);
    
     const margin = 100;
-    if (player.x - windowData.translateX > windowData.viewPortWidth - margin) {
-        windowData.translateX = player.x - (windowData.viewPortWidth - margin);
-    } else if (player.x - windowData.translateX < margin) {
-        windowData.translateX = player.x - margin;
+    if (localPlayer.x - windowData.translateX > windowData.viewPortWidth - margin) {
+        windowData.translateX = localPlayer.x - (windowData.viewPortWidth - margin);
+    } else if (localPlayer.x - windowData.translateX < margin) {
+        windowData.translateX = localPlayer.x - margin;
     }
 
-    if (player.y - windowData.translateY > windowData.viewPortHeight - margin) {
-        windowData.translateY = player.y - (windowData.viewPortHeight - margin);
-    } else if (player.y - windowData.translateY < margin) {
-        windowData.translateY = player.y - margin;
+    if (localPlayer.y - windowData.translateY > windowData.viewPortHeight - margin) {
+        windowData.translateY = localPlayer.y - (windowData.viewPortHeight - margin);
+    } else if (localPlayer.y - windowData.translateY < margin) {
+        windowData.translateY = localPlayer.y - margin;
     }
     
     //console.log("x : " + player.x);
     //console.log("Translate X : " + windowData.translateX);
-}
-
-// Fonction pour gérer les coordonnées "wrap-around"
-function wrapCoord(coord, max, translate) {
-    let hasChanged = false;
-    let wrappedCoord = coord;
-    if (coord < 0) { 
-        wrappedCoord = coord + max;
-        if (translate != null) translate += max;
-        hasChanged = true;
-    }
-    if (coord >= max) {
-        wrappedCoord = coord - max;
-        if (translate != null) translate -= max;
-        hasChanged = true;
-    }
-  return { hasChanged, wrappedCoord, newTranslate:translate };
 }
 
 // Fonction pour dessiner la scène
@@ -181,17 +176,16 @@ function drawWrappedObject(obj) {
   wrappedOffsets.forEach((wrap) => {
     const drawX = obj.x - windowData.translateX + wrap.x;
     const drawY = obj.y - windowData.translateY + wrap.y;
-
+    
     if (
       drawX + obj.width >= 0 &&
       drawX /*- obj.width*/ <= windowData.viewPortWidth &&
       drawY + obj.height >= 0 &&
       drawY /*- obj.height*/ <= windowData.viewPortHeight
     ) {
-      obj.drawWithTrans(wrap);
-      console.log(obj.type + " / y = " + obj.y + " / transY = " + windowData.translateY);
+      obj.draw(wrap);
     }
-  });
+  })
 
 }
 
@@ -206,7 +200,24 @@ function gameLoop(timeStamp) {
     //player.update(secondsPassed);
     gameObjects.forEach((obj) => {
         obj.update(secondsPassed, wrapCoord);
+        if (obj == localPlayer) {
+              if (localPlayer.appearLeft) windowData.translateX -= windowData.gameWidth
+                else if (localPlayer.appearRight) windowData.translateX += windowData.gameWidth;
+                if (localPlayer.appearTop) windowData.translateY -= windowData.gameHeight
+                else if (localPlayer.appearBottom) windowData.translateY += windowData.gameHeight;
+        } else if (obj.type == Alien.type) {
+          const bullets = obj.fire();
+                bullets.forEach( (newBullet) => {
+                    newBullet.id = getObjectId();
+                    gameObjects.push(newBullet);
+                    //console.log(obj.x + " / " + obj.y + " / " + obj.radius + " ==> " + objJson.x + " / " + objJson.y + " / " + objJson.nbBranches);
+                });    
+
+        }
     });
+
+
+
 
     calculateTranslation();
     drawScene();

@@ -1,10 +1,61 @@
+
+class WrapCoord {
+    
+    constructor(maxX, maxY) {
+        this.maxX = maxX;
+        this.maxY = maxY;       
+    }
+
+    // Fonction pour gérer les coordonnées "wrap-around". 
+    // Met à jour les coordonnées X/Y d'un GameObject ainsi que l'état appearRight ...
+    wrap(obj) {
+        let wrappedCoordX = obj.x;
+        let wrappedCoordY = obj.y;
+
+        if (obj.x < 0) {
+            wrappedCoordX = obj.x + this.maxX;
+            obj.appearRight = true;
+        } else if (obj.x >= this.maxX) {
+            wrappedCoordX = obj.x - this.maxX;
+            obj.appearLeft = true;
+        }
+        if (obj.y < 0) {
+            wrappedCoordY = obj.y + this.maxY;
+            obj.appearBottom = true;
+        } else if (obj.y >= this.maxY) {
+            wrappedCoordY = obj.y - this.maxY;
+            obj.appearTop = true;
+        }
+
+        obj.x = wrappedCoordX;
+        obj.y = wrappedCoordY;
+    };
+
+}
+
+class NoWrapCoord {
+
+    constructor() {}
+    wrap(obj) {}
+}
+
+
+
 class GameObject {
 
-    constructor(type, id, x, y) {
+    constructor(type, id, x, y, vx, vy, width, height, speed, mass) {
         this.type = type;
         this.id = id;
         this.x = x;
         this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.width = width;
+        this.height = height;
+        this.isDestroyed = false;
+        this.collision = new Collision(); 
+        this.speed = speed;
+        this.mass = mass;
     }
 
     setDestroyed() {
@@ -64,26 +115,19 @@ class Bullet extends GameObject {
     static colorChangeAt = 4; //seconds
     static type = "Bullet";
     
-    constructor(id, windowData, context, x, y, vx, vy, color, onBulletDestroyed) {
-        super(Bullet.type, id, x, y);
+    constructor(id, windowData, context, x, y, vx, vy, color, player, onBulletDestroyed) {
+        super(Bullet.type, id, x - Bullet.defaultWidth/3, y - Bullet.defaultWidth/3, 
+                vx, vy, Bullet.defaultWidth, Bullet.defaultWidth, Bullet.defaultSpeed, 50);
         this.windowData = windowData;
         this.context = context;
-        this.speed = Bullet.defaultSpeed;
-        this.width = Bullet.defaultWidth;
-        this.x = x - this.width/3;
-        this.y = y - this.width/3;
-        this.vx = vx;
-        this.vy = vy;
         this.liveElapsed = 0;
-        this.isDestroyed = false;
         this.color = color;
         this.color2 = "black";
-        this.mass = 50;
-        this.collision = new Collision(); 
-        this.calculaterXandX2(0);    
-        this.calculateCenter();
+        this.calculaterXandX2(0);
+        this.player = player;    
         this.onBulletDestroyed = onBulletDestroyed;
     }
+
     updateFromJson(json) {
         this.id = json.id;
         this.x = json.x;
@@ -95,64 +139,51 @@ class Bullet extends GameObject {
         this.vy = json.vy;  
         this.color = json.color;
         this.isDestroyed = json.isDestroyed;
+        this.speed = json.speed;
     }
 
     toJson() {
         return { id:this.id, x:this.x, y:this.y, r:this.r, x2:this.x2, y2:this.y2, vx:this.vx, vy:this.vy, 
-                 color:this.color, isDestroyed:this.isDestroyed }
+                 color:this.color, isDestroyed:this.isDestroyed, speed:this.speed }
     }
 
-    calculateCenter() {
-        this.centerX = this.x + this.width/2;
-        this.centerY = this.y + this.width/2; 
-    }
-
-    calculaterXandX2(secondsPassed) {
-        let outOfTheBounds = false;
+    calculaterXandX2(secondsPassed, wrapCoord) {
         this.oldCoordonnates = { x1:this.x, y1:this.y, x2:this.x2, y2:this.y2 };
-        this.y += this.vy * secondsPassed * this.speed;
         this.x += this.vx * secondsPassed * this.speed;
-         if (this.x <= 0 && this.vx < 0) {
-            this.x = this.windowData.gameWidth;
-            outOfTheBounds = true;
-        } else if (this.x >= this.windowData.gameWidth && this.vx > 0) {
-            this.x = 0;
-            outOfTheBounds = true;
-        } else if (this.y <= 0 && this.vy < 0) {
-            this.y = this.windowData.gameHeight;
-            outOfTheBounds = true;
-        } else if (this.y >= this.windowData.gameHeight && this.vy > 0) {
-            this.y = 0;
-            outOfTheBounds = true;
-        }
+        this.y += this.vy * secondsPassed * this.speed;        
+        if (wrapCoord) wrapCoord.wrap(this);
         
         this.x2 = this.x + this.width;
         this.y2 = this.y + this.width;
-        if (outOfTheBounds) {
-            this.oldCoordonnates = { x1:this.x, y1:this.y1, x2:this.x2, y2:this.y2 };
+
+        this.centerX = this.x + this.width/2;
+        this.centerY = this.y + this.width/2; 
+        if (this.appearBottom || this.appearRight || this.appearLeft || this.appearTop ) {
+            this.oldCoordonnates = { x1:this.x, y1:this.y, x2:this.x2, y2:this.y2 };
         }
     }
 
-    draw() {
-        context.globalAlpha = this.alpha;
+    draw(wrap) {
+        this.context.globalAlpha = this.alpha;
         this.context.beginPath();
         this.context.strokeStyle = this.color2;
         this.context.lineWidth = 2;
-        this.context.arc(this.centerX, this.centerY, (this.width/2 - 1), 0, 2 * Math.PI);
+        this.context.arc(this.centerX - this.windowData.translateX + wrap.x, 
+                         this.centerY - this.windowData.translateY + wrap.y, 
+                         (this.width/2 - 1), 0, 2 * Math.PI);
         this.context.stroke();
         this.context.fillStyle = this.color;
         this.context.fill();
         this.alpha = 1-(this.liveElapsed-Bullet.colorChangeAt);
-        context.globalAlpha = 1;
+        this.context.globalAlpha = 1;
         
         //let c = this.getCoordinatesForCollisionDetection();
-        //this.context.fillStyle = this.color;
+        //this.context.fillStyle = 'black';//this.color;
         //this.context.fillRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
     }
 
-    update(secondsPassed) {
-        this.calculaterXandX2(secondsPassed);
-        this.calculateCenter();
+    update(secondsPassed, wrapCoord) {
+        this.calculaterXandX2(secondsPassed, wrapCoord);
         this.liveElapsed += secondsPassed;        
         if (this.liveElapsed > Bullet.destroyedAt) {
             this.setDestroyed();
@@ -237,7 +268,8 @@ class Player extends GameObject {
     static maxElapsedTimeForAccelerate = 1.5;
     
     constructor (id, gameData, x, y, r, col, status) {
-        super(Player.type, id, x, y);        
+        super(Player.type, id, x, y, Math.cos(r), Math.sin(r), 
+                Player.defaultWidth, Player.defaultHeight, Player.defaultSpeed, 5000);        
         this.id = id;
         this.gameData = gameData;
         this.x2 = null;
@@ -247,14 +279,7 @@ class Player extends GameObject {
         this.nbBulletAlive = 0;
         this.color = col;
         this.maxBullets = Player.defaultMaxBullets; 
-        this.speed = Player.defaultSpeed;
         this.speedTurn = Player.defaultSpeedTurn;
-        // Set default width and height
-        this.width = Player.defaultWidth;
-        this.height = Player.defaultHeight;
-        this.mass = 5000;
-        this.lives = Player.defaultLives;
-        this.collision = new Collision();
         this.status = status;
         this.name = "";
         this.elapsedForAccelerate = 0;
@@ -300,30 +325,7 @@ class Player extends GameObject {
                  appearRight:this.appearRight, appearTop:this.appearTop }
     }
 
-    calculaterXandX2(secondsPassed) {
-        this.oldCoordonnates = { x1:this.x, y1:this.y, x2:this.x2, y2:this.y2 };
-        this.y += this.vy * secondsPassed * this.speed;
-        this.x += this.vx * secondsPassed * this.speed;
-        this.x2 = this.x + this.vx * this.height;
-        this.y2 = this.y + this.vy * this.height;	
-        this.appearBottom = this.appearLeft = this.appearTop = this.appearRight = false;
-       /* if (this.x2 <= 0 && this.vx < 0) {
-            this.x = this.gameData.gameWidth;
-            this.x2 = this.x + this.vx * this.height;
-            this.appearRight = true;
-        } else if (this.x2 >= this.gameData.gameWidth && this.vx > 0) {
-            this.x = 0;
-            this.x2 = this.x + this.vx * this.height;
-            this.appearLeft = true;
-        } else if (this.y <= 0 && this.vy < 0) {
-            this.y = this.gameData.gameHeight;
-            this.y2 = this.y + this.vy * this.height;	
-            this.appearBottom = true;
-        } else if (this.y2 >= this.gameData.gameHeight && this.vy > 0) {
-            this.y = 0;
-            this.y2 = this.y + this.vy * this.height;	
-            this.appearTop = true;
-        }  */      
+    static onOutOfTheBounds(obj) {
     }
 
     update(secondsPassed, wrapCoord) {
@@ -334,22 +336,16 @@ class Player extends GameObject {
             this.setAngle(this.r + secondsPassed * this.speedTurn);
         }
 
-        //this.calculaterXandX2(secondsPassed);
-
         this.oldCoordonnates = { x1:this.x, y1:this.y, x2:this.x2, y2:this.y2 };
-        this.y += this.vy * secondsPassed * this.speed;
         this.x += this.vx * secondsPassed * this.speed;
+        this.y += this.vy * secondsPassed * this.speed;
+        this.appearBottom = this.appearLeft = this.appearTop = this.appearRight = false;
+        wrapCoord.wrap(this); 
 
-        if (wrapCoord) {
-            // Gestion du "wrap-around" des coordonnées
-            let wrapResultX = wrapCoord(this.x, windowData.gameWidth, windowData.translateX);
-            this.x = wrapResultX.wrappedCoord;
-            windowData.translateX = wrapResultX.newTranslate;
-            // Gestion du wrap-around pour Y
-            let wrapResultY = wrapCoord(this.y, windowData.gameHeight, windowData.translateY);
-            this.y = wrapResultY.wrappedCoord;
-            windowData.translateY = wrapResultY.newTranslate;
-        }
+        //if (this.appearBottom || this.appearRight || this.appearLeft || this.appearTop) {
+        //    console.log("player : " + this.appearBottom + "/" + this.appearRight + "/"+ this.appearLeft +"/"+ this.appearTop);
+        //}
+
 
         this.x2 = this.x + this.vx * this.height;
         this.y2 = this.y + this.vy * this.height;	
@@ -381,6 +377,7 @@ class PlayerServer extends Player {
 
     constructor(id, gameData, x, y, r, col, status, wsConnection) {
         super(id, gameData, x, y, r, col, status);
+
         this.wsConnection = wsConnection;
     }
 
@@ -421,8 +418,8 @@ class PlayerClient extends Player {
         this.negativeColor = getNegativeColor(this.color);
     }
 
-    setOnPlayerEvent(funOnPlayerEvent) {
-        this.onPlayerEvent = funOnPlayerEvent;
+    setOnPlayerEvent(onPlayerEvent) {
+        this.onPlayerEvent = onPlayerEvent;
     }
 
     update(secondsPassed, wrapCoord) {
@@ -471,41 +468,7 @@ class PlayerClient extends Player {
        super.update(secondsPassed, wrapCoord);
     }
 
-    draw() {
-        this.context.beginPath();
-        this.context.lineWidth = 3; 
-        this.context.moveTo(this.x, this.y);
-        
-        this.context.lineTo(this.x2, this.y2);
-
-        var y1 = 10 * Math.sin(this.r + PlayerClient._50PI360);
-        var x1 = 10 * Math.cos(this.r + PlayerClient._50PI360);
-        this.context.moveTo(this.x2, this.y2);
-        this.context.lineTo(this.x2 - x1, this.y2 - y1);
-        this.context.moveTo(this.x2, this.y2);
-
-        var y2 = 10 * Math.sin(this.r + PlayerClient._310PI360);
-        var x2 = 10 * Math.cos(this.r + PlayerClient._310PI360);
-        this.context.lineTo(this.x2+x2, this.y2+y2);
-
-        //let c = this.getCoordinatesForCollisionDetection();
-        //this.context.strokeRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
- 
-        if (this.collision.lastCollidingElapsed != null 
-            && this.collision.lastCollidingElapsed <= 1 && (Math.floor(Math.random()*10)) % 2 == 0) {
-                this.context.strokeStyle = this.negativeColor;         
-            } else {		
-                this.context.strokeStyle = this.color; 
-            }
-       
-        this.context.stroke();
-
-        context.font = "10px Verdana";
-        context.fillStyle = "black";
-        context.fillText(this.name, this.x - this.vx * 2, this.y - this.vy * 2);    
-    }
-
-    drawWithTrans(wrap) {
+    draw(wrap) {
         let drawX = this.x - windowData.translateX + wrap.x;
         let drawY = this.y - windowData.translateY + wrap.y;
 
@@ -546,7 +509,6 @@ class PlayerClient extends Player {
     }
 }
 
-
 class Wall {
 
     constructor (windowData, context, x, y, width, height, color) {
@@ -564,13 +526,14 @@ class Wall {
         this.color = color;
         this.speed = 0;
         this.mass = 50;
-        this.collision = new Collision();
         this.type = "Wall"; 
     }
 
-    draw() {     
+    draw(wrap) {     
         this.context.fillStyle = this.color;
-        this.context.fillRect(this.x, this.y, this.width, this.height);
+        this.context.fillRect(this.x - this.windowData.translateX + wrap.x, 
+                              this.y - this.windowData.translateY + wrap.y, 
+                              this.width, this.height);
     }
     
     getCoordinatesForCollisionDetection() {
@@ -589,19 +552,12 @@ class Stone extends GameObject {
     static minSize = 20;
 
     constructor (id, windowData, context, x, y, width, height, vx, vy, speed) {
-        super(Stone.type, id, x, y);
+        super(Stone.type, id, x, y, vx, vy,width, height, speed, (width*height));
         this.context = context;
         this.windowData = windowData;
         this.x2 = x + width;
         this.y2 = y + height;
-        this.width = width;
-        this.height = height;
-        this.vx = vx;
-        this.vy = vy;
         this.startColliding = 0;
-        this.speed = speed;
-        this.mass = (width*height);
-        this.collision = new Collision(); 
         this.imgNum = Math.random()*64;
         this.lives = Math.floor((width + height) / Stone.minSize);
     }
@@ -632,19 +588,12 @@ class Stone extends GameObject {
           x,y,this.width,this.height);
    }
 
-   drawWithTrans(wrap) {
+   draw(wrap) {
         this.drawSprite(Math.floor(this.speed*this.imgNum/10)%64, 
             this.x - this.windowData.translateX + wrap.x, 
             this.y - this.windowData.translateY + wrap.y);
    }
 
-   draw() {
-       this.drawSprite(Math.floor(this.speed*this.imgNum/10)%64, this.x, this.y);
-       //let c = this.getCoordinatesForCollisionDetection();
-       //this.context.fillStyle = "red";
-       //this.context.strokeRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
-    }
-    
     getCoordinatesForCollisionDetection() {
         return { x1 : this.x, y1: this.y, 
                  x2 : this.x2, y2 : this.y2 };
@@ -654,25 +603,138 @@ class Stone extends GameObject {
         this.imgNum += secondsPassed;
         this.y += this.vy * secondsPassed * this.speed;
         this.x += this.vx * secondsPassed * this.speed;
-        let wrapResultX = wrapCoord(this.x, windowData.gameWidth);
-        let wrapResultY = wrapCoord(this.y, windowData.gameHeight);
-        this.x = wrapResultX.wrappedCoord;
-        this.y = wrapResultY.wrappedCoord;
+        wrapCoord.wrap(this);
 
         this.x2 = this.x + this.width;
         this.y2 = this.y + this.height;
-
-/*        if (this.x2 <= 0 
-            || this.x >= this.windowData.gameWidth
-            || this.y2 <= 0
-            || this.y >= this.windowData.gameHeight) {
-            
-            this.setDestroyed();            
-        }        */
     }
 }
 
+class Alien extends GameObject {
+
+    static type = "Alien";
+
+    constructor(id, windowData, context, x, y, vx, vy, radius, innerRadius, speed, nbBranches) {
+        super(Alien.type, id, x, y, vx, vy, radius, radius, speed, 200);
+
+        this.windowData = windowData;
+        this.context = context;
+        this.radius = radius;
+        this.innerRadius = innerRadius;
+        this.color = "#DD11AA";
+        this.rotation = 0;
+        this.lives = 2;
+        this.nbBranches = nbBranches;
+        this.angleStep = (2 * Math.PI) / this.nbBranches;
+        this.name = "Alien";
+        this.totalPartiesStats = new Stats();
+        this.currentPartyStats = new Stats();
+        this.timeToFire = 0;
+        if (typeof getNegativeColor != 'undefined') {
+            this.negativeColor = getNegativeColor(this.color);    
+        }
+    }
+
+    toJson() {
+        return { id:this.id, x:this.x, y:this.y, innerRadius:this.innerRadius, radius:this.radius, nbBranches:this.nbBranches,
+                speed:this.speed, isDestroyed:this.isDestroyed, vx:this.vx, vy:this.vy, rotation:this.rotation, timeToFire:this.timeToFire};
+    }
+
+    updateFromJson(json) {
+        this.x = json.x;
+        this.y = json.y;
+        this.width = this.height = this.radius = json.radius;
+        this.innerRadius = json.innerRadius;
+        this.speed = json.speed;
+        this.vx=json.vx;
+        this.vy=json.vy;
+        this.isDestroyed=json.isDestroyed;
+        this.rotation = json.rotation;
+        this.nbBranches= json.nbBranches;
+        this.timeToFire = json.timeToFire;
+    }
+
+    hurt() {
+        this.radius -= 2;
+        return (this.radius <= this.innerRadius);
+    }
+
+    fire() {
+        let bullets = null;
+        if (this.timeToFire > 5) {
+            bullets = [];
+            this.timeToFire = 0;
+            for (let i = 0; i < this.nbBranches; i++) {
+                if (i % 2 == 0) {
+                    const angle = i * this.angleStep + this.rotation;
+                    const px = this.x + this.vx * 2 + 2*this.radius * Math.cos(angle);
+                    const py = this.y + this.vy * 2 + 2*this.radius * Math.sin(angle);
+                    const vx = Math.cos(angle);
+                    const vy = Math.sin(angle);
+                    const bullet = new Bullet(this.id, this.windowData, this.context, px, py, vx, vy, "#111111", this, ()=>{});
+                    bullet.speed = 3 * this.speed;
+                    bullets.push(bullet);
+                }
+            }
+        }
+        return bullets;
+    }
+
+    draw(wrap) {
+        this.context.beginPath();
+
+        for (let i = 0; i <= this.nbBranches; i++) {
+            const angle = i * this.angleStep + this.rotation;
+            const r = i % 2 === 0 ? this.radius : this.innerRadius; // Alterne entre rayon externe et interne
+            const px = this.x - this.windowData.translateX + wrap.x + r * Math.cos(angle);
+            const py = this.y - this.windowData.translateY + wrap.y + r * Math.sin(angle);
+            if (i === 0) {
+                this.context.moveTo(px, py);
+            } else {
+                this.context.lineTo(px, py);
+            }
+        }
+
+        this.context.closePath();
+        this.context.lineWidth = 2;
+        this.context.strokeStyle = "gray"; 
+//        this.context.fillStyle = this.color;
+    
+        if (this.timeToFire > 4 && (Math.floor(Math.random()*10)) % 2 == 0) {
+            this.context.fillStyle = "black";         
+        } else {		
+            this.context.fillStyle = this.color; 
+        }
+
+        this.context.fill();
+        this.context.stroke();
+    
+        // let c = this.getCoordinatesForCollisionDetection();
+        //this.context.fillStyle = 'black';//this.color;
+        //this.context.fillRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
+
+    }
+
+    update(secondsPassed, wrapCoord) {
+        this.y += this.vy * secondsPassed * this.speed;
+        this.x += this.vx * secondsPassed * this.speed;
+        this.rotation += secondsPassed / 2;
+        wrapCoord.wrap(this);
+        this.timeToFire += secondsPassed;
+    }
+
+    getCoordinatesForCollisionDetection() {
+        return { x1 : this.x-this.radius, 
+                 y1 : this.y-this.radius,
+                 x2 : this.x+this.radius,  
+                 y2 : this.y+this.radius };
+    }
+
+}
+
 module.exports = { 
+    Alien,
+    WrapCoord,
     Collision,
     Bullet,
     PlayerStatus,

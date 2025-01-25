@@ -22,8 +22,8 @@ class Button {
 
     draw() {
         this.ctx.fillStyle = (this.isPressed ? this.colPressed : this.col);
-        let x = this.x + this.windowData.translateX;
-        let y = this.y + this.windowData.translateY;
+        let x = this.x;
+        let y = this.y;
         let radius = 20;
         let width = this.width;
         let height = this.height;
