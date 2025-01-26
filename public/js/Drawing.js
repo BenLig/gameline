@@ -52,7 +52,7 @@ function Shake() {
 }
 
 class Explosion {
-  constructor(x, y, t, myimg, speed, size, context, windowData) {
+  constructor(x, y, t, myimg, speed, size, context) {
     this.x = x;
     this.y = y;
     this.myimg = myimg;
@@ -60,7 +60,6 @@ class Explosion {
     this.size = size;
     this.speed = Math.random() * speed / 2 + speed / 2;
     this.context = context;
-    this.windowData = windowData;
   }
 
   update(secondsPassed) {
@@ -69,8 +68,8 @@ class Explosion {
   }
 
   draw(wrap) {
-    let drawX = this.x - this.windowData.translateX + wrap.x;
-    let drawY = this.y - this.windowData.translateY + wrap.y;
+    let drawX = this.x  + wrap.x;
+    let drawY = this.y  + wrap.y;
 
     this.context.globalAlpha =1-(this.t/this.size);
     this.context.drawImage(this.myimg,

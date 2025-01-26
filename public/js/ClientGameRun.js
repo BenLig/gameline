@@ -39,15 +39,15 @@ function resizeCanvas() {
     windowData.needToclearBorder = (windowData.gameWidth < largeur || windowData.gameHeight < hauteur);    
     
     wrappedOffsets = [
-        { x: 0, y: 0 }, // Position normale
-        { x: -windowData.gameWidth, y: 0 }, // Gauche
-        { x: windowData.gameWidth, y: 0 }, // Droite
-        { x: 0, y: -windowData.gameHeight }, // Haut
-        { x: 0, y: windowData.gameHeight }, // Bas
-        { x: -windowData.gameWidth, y: -windowData.gameHeight }, // Haut-gauche
-        { x: windowData.gameWidth, y: -windowData.gameHeight }, // Haut-droite
-        { x: -windowData.gameWidth, y: windowData.gameHeight }, // Bas-gauche
-        { x: windowData.gameWidth, y: windowData.gameHeight } // Bas-droite
+        { deltaX: 0,                     deltaY: 0 }, // Position normale
+        { deltaX: -windowData.gameWidth, deltaY: 0 }, // Gauche
+        { deltaX: windowData.gameWidth,  deltaY: 0 }, // Droite
+        { deltaX: 0,                     deltaY: -windowData.gameHeight }, // Haut
+        { deltaX: 0,                     deltaY: windowData.gameHeight }, // Bas
+        { deltaX: -windowData.gameWidth, deltaY: -windowData.gameHeight }, // Haut-gauche
+        { deltaX: windowData.gameWidth,  deltaY: -windowData.gameHeight }, // Haut-droite
+        { deltaX: -windowData.gameWidth, deltaY: windowData.gameHeight }, // Bas-gauche
+        { deltaX: windowData.gameWidth,  deltaY: windowData.gameHeight } // Bas-droite
       ];
     
     updateButtonPosition();
@@ -252,8 +252,8 @@ function handleTouchEnd(event) {
 
 function drawWrappedObject(obj) {
     wrappedOffsets.forEach((wrap) => {
-        const drawX = obj.x - windowData.translateX + wrap.x;
-        const drawY = obj.y - windowData.translateY + wrap.y;
+        const drawX = obj.x + wrap.x;
+        const drawY = obj.y + wrap.y;
     
         if (
           drawX + obj.width >= 0 &&
@@ -340,21 +340,34 @@ function draw(secondsPassed, timeStamp){
 
 }
 
-function calculateTranslation() {
+//Pré calcule la translation réelle à appliquer lors du dessin
+function updateWrappedTranslation() {
+    wrappedOffsets.forEach((wrap) => {
+        wrap.x = - windowData.translateX + wrap.deltaX;
+        wrap.y = - windowData.translateY + wrap.deltaY;
+    });
+}
+
+
+function updateTranslation() {
     // Gestion du "wrap-around" des coordonnées
    //console.log("x : " + player.x);
   
    const margin = 150;
    if (localPlayer.x - windowData.translateX > windowData.viewPortWidth - margin) {
        windowData.translateX = localPlayer.x - (windowData.viewPortWidth - margin);
+       updateWrappedTranslation();
    } else if (localPlayer.x - windowData.translateX < margin) {
        windowData.translateX = localPlayer.x - margin;
+       updateWrappedTranslation();
    }
 
    if (localPlayer.y - windowData.translateY > windowData.viewPortHeight - margin) {
        windowData.translateY = localPlayer.y - (windowData.viewPortHeight - margin);
+       updateWrappedTranslation();
    } else if (localPlayer.y - windowData.translateY < margin) {
        windowData.translateY = localPlayer.y - margin;
+       updateWrappedTranslation();
    }
    
    //console.log("x : " + player.x);
@@ -385,7 +398,7 @@ function gameLoop(timeStamp) {
                 }
             }
         });
-        calculateTranslation();
+        updateTranslation();
         draw(secondsPassed, timeStamp);
     }
           
@@ -397,7 +410,7 @@ function handleServerMessage(message) {
     if (message.text == 'PLAYER DELETED') {
         gameObjects.delete(message.id);
     } else if (message.text == 'NEW PLAYER') {
-        let p = new PlayerClient(windowData, context, message);					
+        let p = new PlayerClient(context, message);					
         if (localPlayer != null && localPlayer.id == p.id) { //Le joueur local débute son jeu, on reprend l'objet initial
             localPlayer.updateFromJson(message);
             p = localPlayer;
@@ -414,16 +427,16 @@ function handleServerMessage(message) {
             messages.push(new Message(`Arrivée du joueur ${p.name}`));
         }
     } else if (message.text == 'NEW BULLET') {
-        let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color, null, message.speed);
+        let bullet = new Bullet(message.id, context, message.x, message.y, message.vx, message.vy, message.color, null, message.speed);
         gameObjects.set(bullet.id, bullet);
     } else if (message.text == 'NEW ALIEN') {
-        let alien = new Alien(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.radius, message.innerRadius, message.speed, message.nbBranches, message.timeToFire);
+        let alien = new Alien(message.id, context, message.x, message.y, message.vx, message.vy, message.radius, message.innerRadius, message.speed, message.nbBranches, message.timeToFire);
         gameObjects.set(alien.id, alien);
     } else if (message.text == 'NEW STONE') {
-        let stone = new Stone(message.id, windowData, context, message.x, message.y, message.width, message.height, message.vx, message.vy, message.speed);					
+        let stone = new Stone(message.id, context, message.x, message.y, message.width, message.height, message.vx, message.vy, message.speed);					
         gameObjects.set(stone.id, stone);
     } else if (message.text == 'NEW EXPLOSION') {
-        explosions.push(new Explosion(message.x,message.y,25, (message.t == 1 ? explode : explodeBullets), 450, Math.random()*200+(canvas.height/2)-100, context, windowData));
+        explosions.push(new Explosion(message.x,message.y,25, (message.t == 1 ? explode : explodeBullets), 450, Math.random()*200+(canvas.height/2)-100, context));
         //On ne garde que les joueurs même s'ils sont destoryed
         if (gameObjects.has(message.idOfDestroyedObj) && !gameObjects.get(message.idOfDestroyedObj).type == Player.type) { 
             gameObjects.delete(message.idOfDestroyedObj);
@@ -438,10 +451,20 @@ function handleServerMessage(message) {
             obj.updateFromJson(message);
             if (obj == localPlayer) {
                 //Gère la translation de l'écran si le joueur sort des limites du jeu
-                if (localPlayer.appearLeft) windowData.translateX -= windowData.gameWidth
-                else if (localPlayer.appearRight) windowData.translateX += windowData.gameWidth;
-                if (localPlayer.appearTop) windowData.translateY -= windowData.gameHeight
-                else if (localPlayer.appearBottom) windowData.translateY += windowData.gameHeight;
+                if (localPlayer.appearLeft) { 
+                    windowData.translateX -= windowData.gameWidth;
+                    updateWrappedTranslation();
+                } else if (localPlayer.appearRight) {
+                    windowData.translateX += windowData.gameWidth;
+                    updateWrappedTranslation();
+                }
+                if (localPlayer.appearTop) {
+                    windowData.translateY -= windowData.gameHeight;
+                    updateWrappedTranslation();
+                } else if (localPlayer.appearBottom) {
+                    windowData.translateY += windowData.gameHeight;
+                    updateWrappedTranslation();
+                }
             } else if (obj.type != Player.type && obj.isDestroyed) {
                 gameObjects.delete(obj.id);
             }
@@ -456,8 +479,8 @@ function handleServerMessage(message) {
         let sizeExplosion = canvas.height/2;
         for (let n = -100; n < 100; n+=20) {
             for (let m = -100; m < 100; m+=20) {
-                explosions.push(new Explosion(message.x+n*2,message.y,-50, explode, 300, sizeExplosion, context, windowData));
-                explosions.push(new Explosion(message.x,message.y+m*2,-50, explode, 300, sizeExplosion, context, windowData));
+                explosions.push(new Explosion(message.x+n*2,message.y,-50, explode, 300, sizeExplosion, context));
+                explosions.push(new Explosion(message.x,message.y+m*2,-50, explode, 300, sizeExplosion, context));
             }
         }
 

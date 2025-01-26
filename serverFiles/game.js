@@ -55,9 +55,9 @@ function generateStone() {
     const place = chercheUnePlace();
     const vx = 1-Math.random()*2;
     const vy = 1-Math.random()*2;
-    speed = Math.random()*50+10;
+    speed = Math.random()*40+5;
 
-    return new Stone(getObjectId(), gameData, null,place.x, place.y, width, height, vx, vy, speed);
+    return new Stone(getObjectId(), null, place.x, place.y, width, height, vx, vy, speed);
 }
 
 function generateAlien() {
@@ -67,7 +67,7 @@ function generateAlien() {
     const vy = 1-Math.random()*2;
     speed = Math.random()*50+10;
 
-    return new Alien(getObjectId(), gameData, null, place.x, place.y, vx, vy, width, width / 2, 
+    return new Alien(getObjectId(), null, place.x, place.y, vx, vy, width, width / 2, 
         speed, 2*Math.floor(Math.random()*9+3));
 }
 
@@ -97,7 +97,7 @@ function onConnectedPlayer(id, wsConnection) {
     //Créer le joueur à l'état INIT et destroyed
     console.log("New game player id " + id);
  
-    const playerServer = new PlayerServer(id, gameData, 0, 0, 0, 
+    const playerServer = new PlayerServer(id, 0, 0, 0, 
                                           vibrantColors[nextPlayerColor++ % vibrantColors.length],  
                                           PlayerStatus.INIT, wsConnection);
     playerServer.setDestroyed(true); 
@@ -210,7 +210,7 @@ function onJsonMessage(id, wsConnection, jsonMessage) {
 function onPlayerMessageEvent(player, eventType) {
     if (eventType == 'FIRE') {
         if (player.nbBulletAlive <= player.maxBullets) {
-            let bullet = new Bullet(getObjectId(), gameData, null,
+            let bullet = new Bullet(getObjectId(), null,
                                  player.x + player.vx * (player.height + Bullet.defaultWidth * 2), 
                                  player.y + player.vy * (player.height + Bullet.defaultWidth * 2), 
                                  player.vx, player.vy, player.color, player, null, 
@@ -368,7 +368,7 @@ function detectCollisions() {
                             stone.width = Math.max(stone.width/2, Stone.minSize);
                             stone.height = Math.max(stone.height/2, Stone.minSize);
                             stone.lives = 2;
-                            let s = new Stone(getObjectId(), gameData, null,
+                            let s = new Stone(getObjectId(), null,
                                         stone.x + stone.width, stone.y + stone.width, stone.width, stone.height,
                                         -stone.vx, -stone.vy, stone.speed);
                             let objJson = s.toJson();
@@ -376,7 +376,7 @@ function detectCollisions() {
                             broadCast(JSON.stringify(objJson), broadCastTo.ONLY_IN_GAME_PLAYERS);
                             gameObjects.push(s);
                             if (stone.width > Stone.minSize) {
-                                let s = new Stone(getObjectId(), gameData, null,
+                                let s = new Stone(getObjectId(), null,
                                 stone.x - stone.width, stone.y - stone.width, stone.width, stone.height,
                                 (stone.vx-stone.vx)/2, (stone.vy-stone.vy)/2, stone.speed);
                                 let objJson = s.toJson();
@@ -473,7 +473,7 @@ function gameLoop() {
                 let bullets = obj.fire();
                 if (bullets != null) {
                     bullets.forEach( (newBullet) => {
-                        const bullet = new Bullet(getObjectId(), gameData, null, newBullet.px, newBullet.py,
+                        const bullet = new Bullet(getObjectId(), null, newBullet.px, newBullet.py,
                              newBullet.vx, newBullet.vy, newBullet.color, obj, newBullet.speed, ()=>{});
                         let objJson = bullet.toJson();
                         objJson.text = 'NEW BULLET';

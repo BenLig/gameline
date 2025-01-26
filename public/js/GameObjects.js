@@ -114,10 +114,9 @@ class Bullet extends GameObject {
     static colorChangeAt = 4; //seconds
     static type = "Bullet";
     
-    constructor(id, windowData, context, x, y, vx, vy, color, player, speed, onBulletDestroyed) {
+    constructor(id, context, x, y, vx, vy, color, player, speed, onBulletDestroyed) {
         super(Bullet.type, id, x - Bullet.defaultWidth/3, y - Bullet.defaultWidth/3, 
                 vx, vy, Bullet.defaultWidth, Bullet.defaultWidth, (speed == null ? Bullet.defaultSpeed : speed), 50);
-        this.windowData = windowData;
         this.context = context;
         this.liveElapsed = 0;
         this.color = color;
@@ -167,8 +166,8 @@ class Bullet extends GameObject {
         this.context.beginPath();
         this.context.strokeStyle = this.color2;
         this.context.lineWidth = 2;
-        this.context.arc(this.centerX - this.windowData.translateX + wrap.x, 
-                         this.centerY - this.windowData.translateY + wrap.y, 
+        this.context.arc(this.centerX + wrap.x, 
+                         this.centerY + wrap.y, 
                          (this.width/2 - 1), 0, 2 * Math.PI);
         this.context.stroke();
         this.context.fillStyle = this.color;
@@ -266,11 +265,10 @@ class Player extends GameObject {
     static minElapsedTimeForAccelerate = 0.15;
     static maxElapsedTimeForAccelerate = 1.5;
     
-    constructor (id, gameData, x, y, r, col, status) {
+    constructor (id, x, y, r, col, status) {
         super(Player.type, id, x, y, Math.cos(r), Math.sin(r), 
                 Player.defaultWidth, Player.defaultHeight, Player.defaultSpeed, 5000);        
         this.id = id;
-        this.gameData = gameData;
         this.x2 = null;
         this.y2 = null;
         this.setAngle(r);
@@ -374,8 +372,8 @@ class Player extends GameObject {
 
 class PlayerServer extends Player {
 
-    constructor(id, gameData, x, y, r, col, status, wsConnection) {
-        super(id, gameData, x, y, r, col, status);
+    constructor(id, x, y, r, col, status, wsConnection) {
+        super(id, x, y, r, col, status);
 
         this.wsConnection = wsConnection;
     }
@@ -409,8 +407,8 @@ class PlayerClient extends Player {
     static _50PI360 = 50 * Math.PI/360;
     static _310PI360 = 310 * Math.PI/360;
 
-    constructor(gameData, context, json) {
-        super(json.id, gameData, json.x, json.y, json.r, json.color, json.status);
+    constructor(context, json) {
+        super(json.id, json.x, json.y, json.r, json.color, json.status);
         this.context = context;
         this.name = json.name;
         this.isDestroyed = json.isDestroyed;
@@ -468,11 +466,11 @@ class PlayerClient extends Player {
     }
 
     draw(wrap) {
-        let drawX = this.x - windowData.translateX + wrap.x;
-        let drawY = this.y - windowData.translateY + wrap.y;
+        let drawX = this.x + wrap.x;
+        let drawY = this.y + wrap.y;
 
-        let drawX2 = this.x2 - windowData.translateX + wrap.x;
-        let drawY2 = this.y2 - windowData.translateY + wrap.y;
+        let drawX2 = this.x2 + wrap.x;
+        let drawY2 = this.y2 + wrap.y;
 
         this.context.beginPath();
         this.context.lineWidth = 3; 
@@ -510,9 +508,8 @@ class PlayerClient extends Player {
 
 class Wall {
 
-    constructor (windowData, context, x, y, width, height, color) {
+    constructor (context, x, y, width, height, color) {
         this.context = context;
-        this.windowData = windowData;
         this.x = x;
         this.y = y;
         this.x2 = x + width;
@@ -530,8 +527,8 @@ class Wall {
 
     draw(wrap) {     
         this.context.fillStyle = this.color;
-        this.context.fillRect(this.x - this.windowData.translateX + wrap.x, 
-                              this.y - this.windowData.translateY + wrap.y, 
+        this.context.fillRect(this.x + wrap.x, 
+                              this.y + wrap.y, 
                               this.width, this.height);
     }
     
@@ -550,10 +547,9 @@ class Stone extends GameObject {
     static type = "Stone";
     static minSize = 20;
 
-    constructor (id, windowData, context, x, y, width, height, vx, vy, speed) {
+    constructor (id, context, x, y, width, height, vx, vy, speed) {
         super(Stone.type, id, x, y, vx, vy,width, height, speed, (width*height));
         this.context = context;
-        this.windowData = windowData;
         this.x2 = x + width;
         this.y2 = y + height;
         this.startColliding = 0;
@@ -589,8 +585,8 @@ class Stone extends GameObject {
 
    draw(wrap) {
         this.drawSprite(Math.floor(this.speed*this.imgNum/10)%64, 
-            this.x - this.windowData.translateX + wrap.x, 
-            this.y - this.windowData.translateY + wrap.y);
+            this.x + wrap.x, 
+            this.y + wrap.y);
    }
 
     getCoordinatesForCollisionDetection() {
@@ -613,10 +609,9 @@ class Alien extends GameObject {
 
     static type = "Alien";
 
-    constructor(id, windowData, context, x, y, vx, vy, radius, innerRadius, speed, nbBranches, timeToFire) {
+    constructor(id, context, x, y, vx, vy, radius, innerRadius, speed, nbBranches, timeToFire) {
         super(Alien.type, id, x, y, vx, vy, radius, radius, speed, 200);
 
-        this.windowData = windowData;
         this.context = context;
         this.radius = radius;
         this.innerRadius = innerRadius;
@@ -683,8 +678,8 @@ class Alien extends GameObject {
         for (let i = 0; i <= this.nbBranches; i++) {
             const angle = i * this.angleStep + this.rotation;
             const r = i % 2 === 0 ? this.radius : this.innerRadius; // Alterne entre rayon externe et interne
-            const px = this.x - this.windowData.translateX + wrap.x + r * Math.cos(angle);
-            const py = this.y - this.windowData.translateY + wrap.y + r * Math.sin(angle);
+            const px = this.x + wrap.x + r * Math.cos(angle);
+            const py = this.y + wrap.y + r * Math.sin(angle);
             if (i === 0) {
                 this.context.moveTo(px, py);
             } else {
