@@ -13,7 +13,7 @@
         let context;
         let localPlayer;
         let serverComm;
-        let gameObjects = [];
+        let gameObjects = new Map();
     </script>
     <script src="js/Drawing.js"></script>
     <script src="js/Button.js"></script>
@@ -122,12 +122,11 @@
                     zoneDesScoresHtml += scoreRowHtml("Cette partie", localPlayer.currentPartyStats) + '<hr>';
 
                     let players = [];
-                    for (let i = 0; i < gameObjects.length; i++) {
-                        let obj = gameObjects[i];
+                    gameObjects.forEach(obj => {
                         if (obj.type == Player.type) {
                             players.push(obj);
                         }   
-                    }
+                    });
 
                     players.sort((a, b) => {
                         b.totalPartiesStats.nbKilled - a.totalPartiesStats.nbKilled
@@ -156,8 +155,7 @@
             function listerJoueurs(gameObjects) {
                 let zoneDiv = document.getElementById("zone-liste-joueurs-connectes");
                 let textHtml = "<ul>";
-                for (let i = 0; i < gameObjects.length; i++) {
-                    let obj = gameObjects[i];
+                gameObjects.forEach(obj => {
                     if (obj.type == Player.type) {
                         const player = obj;
                         let playerName = player.name;
@@ -165,10 +163,11 @@
                         const svg = '<svg width="16" height="16">'
                                 + `     <rect width="16" height="16" style="fill: ${player.color};"  stroke="black" stroke-width="2" />`
                                 +  '</svg>';
-
+    
                         textHtml += `<li><div>${svg} ${playerName} <i>${player.status}</div></i></li>`;
                     }
-                }
+                });
+
                 zoneDiv.innerHTML = textHtml + "</ul>";
             }
 

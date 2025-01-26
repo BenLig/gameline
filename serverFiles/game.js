@@ -213,7 +213,7 @@ function onPlayerMessageEvent(player, eventType) {
             let bullet = new Bullet(getObjectId(), gameData, null,
                                  player.x + player.vx * (player.height + Bullet.defaultWidth * 2), 
                                  player.y + player.vy * (player.height + Bullet.defaultWidth * 2), 
-                                 player.vx, player.vy, player.color, player, 
+                                 player.vx, player.vy, player.color, player, null, 
                 () => { // on destroyed bullet  
                     player.nbBulletAlive--;
                     let bulletJson = bullet.toJson();
@@ -473,12 +473,12 @@ function gameLoop() {
                 let bullets = obj.fire();
                 if (bullets != null) {
                     bullets.forEach( (newBullet) => {
-                        newBullet.id = getObjectId();
-                        let objJson = newBullet.toJson();
-                        objJson.text = 'NEW ' + newBullet.type.toUpperCase();
+                        const bullet = new Bullet(getObjectId(), gameData, null, newBullet.px, newBullet.py,
+                             newBullet.vx, newBullet.vy, newBullet.color, obj, newBullet.speed, ()=>{});
+                        let objJson = bullet.toJson();
+                        objJson.text = 'NEW BULLET';
                         broadCast(JSON.stringify(objJson), broadCastTo.ONLY_IN_GAME_PLAYERS);
-                        gameObjects.push(newBullet);
-                        //console.log(obj.x + " / " + obj.y + " / " + obj.radius + " ==> " + objJson.x + " / " + objJson.y + " / " + objJson.nbBranches);
+                        gameObjects.push(bullet);
                     });
                     let objJson = obj.toJson();
                     objJson.text = 'UPDATE OBJECT';
@@ -502,7 +502,7 @@ function gameLoop() {
         });
         if (nbStone < 12) {
             let obj;
-            if (Math.random() * 10 < 4) {
+            if (Math.random() * 10 < 5) {
                 obj = generateAlien(true);
             } else {
                 obj = generateStone(true);

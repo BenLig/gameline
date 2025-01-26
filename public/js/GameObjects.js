@@ -1,4 +1,3 @@
-
 class WrapCoord {
     
     constructor(maxX, maxY) {
@@ -115,9 +114,9 @@ class Bullet extends GameObject {
     static colorChangeAt = 4; //seconds
     static type = "Bullet";
     
-    constructor(id, windowData, context, x, y, vx, vy, color, player, onBulletDestroyed) {
+    constructor(id, windowData, context, x, y, vx, vy, color, player, speed, onBulletDestroyed) {
         super(Bullet.type, id, x - Bullet.defaultWidth/3, y - Bullet.defaultWidth/3, 
-                vx, vy, Bullet.defaultWidth, Bullet.defaultWidth, Bullet.defaultSpeed, 50);
+                vx, vy, Bullet.defaultWidth, Bullet.defaultWidth, (speed == null ? Bullet.defaultSpeed : speed), 50);
         this.windowData = windowData;
         this.context = context;
         this.liveElapsed = 0;
@@ -614,7 +613,7 @@ class Alien extends GameObject {
 
     static type = "Alien";
 
-    constructor(id, windowData, context, x, y, vx, vy, radius, innerRadius, speed, nbBranches) {
+    constructor(id, windowData, context, x, y, vx, vy, radius, innerRadius, speed, nbBranches, timeToFire) {
         super(Alien.type, id, x, y, vx, vy, radius, radius, speed, 200);
 
         this.windowData = windowData;
@@ -629,7 +628,7 @@ class Alien extends GameObject {
         this.name = "Alien";
         this.totalPartiesStats = new Stats();
         this.currentPartyStats = new Stats();
-        this.timeToFire = 0;
+        this.timeToFire = (timeToFire == null ? 0 : timeToFire);
         if (typeof getNegativeColor != 'undefined') {
             this.negativeColor = getNegativeColor(this.color);    
         }
@@ -665,15 +664,13 @@ class Alien extends GameObject {
             bullets = [];
             this.timeToFire = 0;
             for (let i = 0; i < this.nbBranches; i++) {
-                if (i % 2 == 0) {
+                if (i % 2 == 0) {  
                     const angle = i * this.angleStep + this.rotation;
                     const px = this.x + this.vx * 2 + 2*this.radius * Math.cos(angle);
                     const py = this.y + this.vy * 2 + 2*this.radius * Math.sin(angle);
                     const vx = Math.cos(angle);
                     const vy = Math.sin(angle);
-                    const bullet = new Bullet(this.id, this.windowData, this.context, px, py, vx, vy, "#111111", this, ()=>{});
-                    bullet.speed = 3 * this.speed;
-                    bullets.push(bullet);
+                    bullets.push({ px,py,vx, vy,color:"#111111", speed:3*this.speed });
                 }
             }
         }

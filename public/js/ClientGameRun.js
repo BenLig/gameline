@@ -70,7 +70,7 @@ function setPlayerName(playerName) {
 
 function enterInGame() {
     //Réinitialise les objets du jeu
-    gameObjects = [ ];
+    gameObjects.clear();
     serverComm.sendMessage({ text:"ENTER IN GAME" });
     windowData.translateX = 0;
     windowData.translateY = 0;
@@ -165,7 +165,7 @@ function initGameRun() {
             let mvt = { text:"RIGHT", value:"false" };
             serverComm.sendMessage(mvt);
             localPlayer.right = false;
-        } else if (event.key == "ArrawUp") {
+        } else if (event.key == "ArrowUp") {
             updateClientPlayerReturnState(false);
         } else if (event.key === " ") {
             bFire.wasPressed = bFire.isPressed;
@@ -287,12 +287,11 @@ function draw(secondsPassed, timeStamp){
         drawWrappedObject(explosions[e]);
     }
 
-    for (let i = 0; i < gameObjects.length; i++) {
-        let obj = gameObjects[i];
+    gameObjects.forEach(obj => {
         if (!obj.isDestroyed) {
             drawWrappedObject(obj);
         }
-    }
+    });
 
     context.globalAlpha = 0.5;
     for (let i = 0; i < mvtButtons.length; i++) {
@@ -341,16 +340,6 @@ function draw(secondsPassed, timeStamp){
 
 }
 
-function findGameObjectById(id, all) {
-    for (let i = 0; i < gameObjects.length; i++) {
-            let obj = gameObjects[i];
-            if (/*(all || !obj.isDestroyed) &&*/ obj.id == id) {
-                return obj;
-            }
-        }
-    return null;
-}
-
 function calculateTranslation() {
     // Gestion du "wrap-around" des coordonnées
    //console.log("x : " + player.x);
@@ -386,8 +375,7 @@ function gameLoop(timeStamp) {
         }
         secondsPassed = (timeStamp - oldTimeStamp) / 1000;
         oldTimeStamp = timeStamp;
-        for (let i = 0; i < gameObjects.length; i++) {
-            let obj = gameObjects[i];
+        gameObjects.forEach(obj => {
             if (!obj.isDestroyed) {
                 obj.collision.newCollision = false;
                 if (obj == localPlayer) {
@@ -396,7 +384,7 @@ function gameLoop(timeStamp) {
                     obj.update(secondsPassed, wrapCoord);
                 }
             }
-        }
+        });
         calculateTranslation();
         draw(secondsPassed, timeStamp);
     }
@@ -407,11 +395,7 @@ function gameLoop(timeStamp) {
 function handleServerMessage(message) {
     //console.log(serverComm.id + " - reçu ");
     if (message.text == 'PLAYER DELETED') {
-        let obj = findGameObjectById(message.id, 1);
-        if (obj != null) { 
-            obj.setDestroyed(true);
-            obj.type = 'DELETED';
-        }
+        gameObjects.delete(message.id);
     } else if (message.text == 'NEW PLAYER') {
         let p = new PlayerClient(windowData, context, message);					
         if (localPlayer != null && localPlayer.id == p.id) { //Le joueur local débute son jeu, on reprend l'objet initial
@@ -419,7 +403,7 @@ function handleServerMessage(message) {
             p = localPlayer;
             context.setTransform(1, 0, 0, 1, 0, 0);
         } 
-        gameObjects.push(p);
+        gameObjects.set(p.id, p);
         if (localPlayer == null && p.id == serverComm.id) {
             localPlayer = p;
             localPlayer.setOnPlayerEvent(onPlayerEvent);
@@ -429,31 +413,27 @@ function handleServerMessage(message) {
         } else {
             messages.push(new Message(`Arrivée du joueur ${p.name}`));
         }
-    
     } else if (message.text == 'NEW BULLET') {
-        let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color);
-        bullet.speed = message.speed;					
-        gameObjects.push(bullet);
+        let bullet = new Bullet(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.color, null, message.speed);
+        gameObjects.set(bullet.id, bullet);
     } else if (message.text == 'NEW ALIEN') {
-        let alien = new Alien(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.radius, message.innerRadius, message.speed, message.nbBranches);
-        gameObjects.push(alien);
+        let alien = new Alien(message.id, windowData, context, message.x, message.y, message.vx, message.vy, message.radius, message.innerRadius, message.speed, message.nbBranches, message.timeToFire);
+        gameObjects.set(alien.id, alien);
     } else if (message.text == 'NEW STONE') {
         let stone = new Stone(message.id, windowData, context, message.x, message.y, message.width, message.height, message.vx, message.vy, message.speed);					
-        gameObjects.push(stone);
+        gameObjects.set(stone.id, stone);
     } else if (message.text == 'NEW EXPLOSION') {
         explosions.push(new Explosion(message.x,message.y,25, (message.t == 1 ? explode : explodeBullets), 450, Math.random()*200+(canvas.height/2)-100, context, windowData));
-        if (message.idOfDestroyedObj != null) {
-            let obj = findGameObjectById(message.idOfDestroyedObj);
-            if (obj != null) { 
-                obj.isDestroyed = true
-            }
+        //On ne garde que les joueurs même s'ils sont destoryed
+        if (gameObjects.has(message.idOfDestroyedObj) && !gameObjects.get(message.idOfDestroyedObj).type == Player.type) { 
+            gameObjects.delete(message.idOfDestroyedObj);
         }
     } else if (message.text == 'SET GAME DATA') {
         windowData.gameWidth = message.gameWidth;
         windowData.gameHeight = message.gameHeight;
         wrapCoord = new WrapCoord(windowData.gameWidth, windowData.gameHeight);
     } else if (message.text == 'UPDATE OBJECT') {
-        let obj = findGameObjectById(message.id, 1);
+        let obj = gameObjects.get(message.id);
         if (obj != null) { 
             obj.updateFromJson(message);
             if (obj == localPlayer) {
@@ -462,6 +442,8 @@ function handleServerMessage(message) {
                 else if (localPlayer.appearRight) windowData.translateX += windowData.gameWidth;
                 if (localPlayer.appearTop) windowData.translateY -= windowData.gameHeight
                 else if (localPlayer.appearBottom) windowData.translateY += windowData.gameHeight;
+            } else if (obj.type != Player.type && obj.isDestroyed) {
+                gameObjects.delete(obj.id);
             }
             if (message.message) {
                 messages.push(new Message(message.message));
@@ -479,7 +461,7 @@ function handleServerMessage(message) {
             }
         }
 
-        let obj = findGameObjectById(message.id, 1);
+        let obj = gameObjects.get(message.id);
         if (obj != null) {
             obj.lives = 0; 
             obj.isDestroyed = true;
@@ -498,7 +480,7 @@ function handleServerMessage(message) {
             } 
         }
     } else if (message.text == 'TOTAL STATS PLAYER') {
-        let player = findGameObjectById(message.id, 1);
+        let player = gameObjects.get(message.id);
         player.totalPartiesStats.updateFromJson(message);
     } else if (message.text == 'CURRENT STATS PLAYER') {
         localPlayer.currentPartyStats.updateFromJson(message);
