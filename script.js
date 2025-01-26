@@ -8,9 +8,6 @@ const game = require('./serverFiles/game.js');
 
 const WebSocket = require('ws');
 const wsClients = new Map();
-const wss = new WebSocket.Server({ host: '0.0.0.0', port: 3002 });
-
-wss.on('connection', handleWebSocketConnection);
 
 function uuidv4() {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
@@ -28,16 +25,16 @@ function handleWebSocketConnection(wsConnection) {
     wsClients.set(wsConnection, metadata);
     wsConnection.on('message', (messageAsString) => {
         console.log("Server - onMessage : " + messageAsString);
-        if (messageAsString == 'GET ID') {
+        const message = JSON.parse(messageAsString);
+        if (message.text == 'GET ID') {
             wsConnection.send('{"id":"' + id + '"}');
+        } else if (message.text == 'SET ID') {
+            wsClients.set(wsConnection, { id:message.id });            
+        } else if (message.text == 'ID SET' && message.id == id) {
+            game.onConnectedPlayer(id, wsConnection);
         } else {
-            const message = JSON.parse(messageAsString);
-            if (message.text == 'ID SET' && message.id == id) {
-                game.onConnectedPlayer(id, wsConnection);
-            } else {
-                game.onJsonMessage(id, wsConnection, message);
-            }
-        }
+            game.onJsonMessage(id, wsConnection, message);
+        }        
     });
 
     wsConnection.on("close", () => {
@@ -56,7 +53,14 @@ function serveFile(res, filePath, contentType) {
             res.end('Erreur interne du serveur');
         } else {
             res.writeHead(200, { 'Content-Type': contentType });
-            res.end(data);
+            if (filePath.endsWith("gameline.html")) {
+                let fileContent = data.toString();
+                fileContent = fileContent.replaceAll("<SERVER_COMM_PORT>", port);
+                console.log(filePath);
+                res.end(fileContent);
+            } else {
+                res.end(data);
+            }
         }
     });
 }
@@ -90,7 +94,7 @@ function handleRestRequest(req, res) {
 const server = http.createServer((req, res) => {
     if (req.url === '' || req.url === '/') {
         // Si la requête est pour la page d'accueil
-        const filePath = path.join(dirName, 'gameline.html');
+        const filePath = path.join(dirName, 'gameline.html');        
         serveFile(res, filePath, 'text/html');
     } else if (req.url.search('.html') > 0) {
         const urlFilePath = req.url.substring(0, req.url.search('.html') + 5)
@@ -114,6 +118,10 @@ const server = http.createServer((req, res) => {
     }
 });
 
+const wss = new WebSocket.Server({ server });
+// new WebSocket.Server({ host: '0.0.0.0', port: 3002 });
+wss.on('connection', handleWebSocketConnection);
+
 const regexWifi = /wi-fi/i;
 const regexWlan = /wlan/i;
 let host = '0.0.0.0';
@@ -132,7 +140,8 @@ for (const interfaceName in networkInterfaces) {
 }
 
 // Démarrer le serveur  
-const port = 30001;
+const port = process.env.PORT || 30001;
+host = process.env.IP || host;
 //const host = '127.0.0.1';
 server.listen(port, host, () => {
     console.log(`Serveur en fonctionnement sur http://${host}:${port}`);

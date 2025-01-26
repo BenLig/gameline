@@ -1,18 +1,45 @@
 class ServerComm {
 
-    constructor(receiveMessage) {
+    constructor(url, port, receiveMessage) {
+        this.urlWebSocket = url +":" + port;
+        console.log(this.urlWebSocket);            
         this.receiveMessage = receiveMessage;
         this.ws = null;
         this.id = null;
+        this.heartbeatInterval = null;
     }
 
+
+    startHeartbeat() {
+        clearInterval(this.heartbeatInterval);
+        this.heartbeatInterval = setInterval(() => {
+            if (this.ws.readyState === WebSocket.OPEN) {
+                this.ws.socket.send(JSON.stringify({ type: "ping" }));
+                console.log("Ping envoyé");
+            }
+        }, 10000); // Ping toutes les 10 secondes
+    }
+    
     sendMessage(param) {
         this.ws.send(JSON.stringify(param));
     }
     
     async init() {
-        this.ws = await connectToServer();
-        this.ws.send("GET ID");
+        let wsConection = this;
+        this.ws = await connectToServer(this.urlWebSocket);
+        //Si l'identifiant n'est pas encore initialisé, c'est la 1ère connexion
+        //sinon c'est une tentative de reconnexion
+        if (this.id == null) {
+            this.ws.send('{"text": "GET ID" }');
+        } else {
+            this.ws.send( '{"text": "SET ID", "id":"' + this.id + '"}');
+        }
+
+        this.ws.onopen = () => {
+            console.log("Connexion établie");
+            this.ws.startHeartbeat();
+        };
+
         this.ws.onmessage = (webSocketMessage) => {
             //console.log("Client Receives " + webSocketMessage.data);
             const messageBody = JSON.parse(webSocketMessage.data);
@@ -32,14 +59,12 @@ class ServerComm {
             console.log(`Raison : ${event.reason}`);
           
             if (!event.wasClean) {
-              console.error('La connexion a été fermée de manière involontaire.');
-              // Vous pouvez tenter de vous reconnecter ici.
+                console.error('La connexion a été fermée de manière involontaire.');
+                wsConection.init();
             }
           };
 
-        async function connectToServer() {
-            let urlWebSocket = "ws://" + window.location.host.replace(/:\d+/, "") + ":3002";
-            console.log(urlWebSocket);
+        async function connectToServer(urlWebSocket) {
             const ws = new WebSocket(urlWebSocket);
             return new Promise((resolve, reject) => {
                 let i = 0;
@@ -47,13 +72,15 @@ class ServerComm {
                     if(ws.readyState === 1) {
                         clearInterval(timer)
                         resolve(ws);
-                        console.log("WebSocket connecté");
+                        console.log("WebSocket connecté " + i);
                     } else {
-                        if (i++ > 10) {
+                        if (i++ > 25) {
                             reject();
-                            clearInterval(timer)
+                            clearInterval(timer);
+                            console.error('Echec :-(');
+                            wsConection.init();
                         }
-                        console.log("WebSocket non connecté" + i);                      
+                        console.log("WebSocket non connecté " + i);                      
                     }
                 }, 100);
             });

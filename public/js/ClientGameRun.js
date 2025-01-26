@@ -48,8 +48,9 @@ function resizeCanvas() {
         { deltaX: windowData.gameWidth,  deltaY: -windowData.gameHeight }, // Haut-droite
         { deltaX: -windowData.gameWidth, deltaY: windowData.gameHeight }, // Bas-gauche
         { deltaX: windowData.gameWidth,  deltaY: windowData.gameHeight } // Bas-droite
-      ];
-    
+    ];
+
+    updateWrappedTranslation();
     updateButtonPosition();
 }
 
@@ -80,9 +81,10 @@ function enterInGame() {
     window.requestAnimationFrame(gameLoop);
 }
 
-function initGameRun() {
+function initGameRun(urlServerComm, portServerComm) {
     //Connexion au serveur
-    serverComm = new ServerComm(handleServerMessage);
+    serverComm = new ServerComm(urlServerComm, portServerComm, handleServerMessage);
+    console.log("ici" + serverComm.urlServerComm);
     serverComm.init();
     
     bLeft = new Button(context, windowData, "#ccccff", "#b3b3ff"); 
