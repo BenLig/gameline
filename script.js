@@ -20,27 +20,37 @@ function uuidv4() {
 // puis le client répond ID SET avec l'ID, alors le jeu peut commencer pour le client
 function handleWebSocketConnection(wsConnection) {
     console.log("New connection");      
-    const id = uuidv4();
-    const metadata = { id };
-    wsClients.set(wsConnection, metadata);
     wsConnection.on('message', (messageAsString) => {
         console.log("Server - onMessage : " + messageAsString);
         const message = JSON.parse(messageAsString);
         if (message.text == 'GET ID') {
-            wsConnection.send('{"id":"' + id + '"}');
+            const connectionId = uuidv4();
+            wsClients.set(wsConnection, connectionId);
+            wsConnection.send('{"id":"' + connectionId + '"}');
         } else if (message.text == 'SET ID') {
-            wsClients.set(wsConnection, { id:message.id });            
-        } else if (message.text == 'ID SET' && message.id == id) {
-            game.onConnectedPlayer(id, wsConnection);
+            const connectionId = wsClients.get(wsConnection);
+            if (connectionId == null) { // c'est une nouvelle connexion
+                let ret = game.onReconnectedPlayer(message.id, wsConnection, message);
+                wsClients.set(wsConnection, message.id);
+            }            
+        } else if (message.text == 'ID SET') {
+                const connectionId = wsClients.get(wsConnection);
+                if (message.id == connectionId) game.onConnectedPlayer(connectionId, wsConnection);
         } else {
-            game.onJsonMessage(id, wsConnection, message);
+            const connectionId = wsClients.get(wsConnection);
+            if (connectionId) { 
+                game.onJsonMessage(connectionId, wsConnection, message);
+            } else {
+                console.warn("Message d'un client non reconnu !");
+            }
         }        
     });
 
     wsConnection.on("close", () => {
         console.log("Delete connection");
-        wsClients.delete(wsConnection);
-        game.onDeconnectedPlayer(id, wsConnection);
+        const connectionId = wsClients.get(wsConnection);
+        wsClients.delete(wsConnection);   
+        game.onDeconnectedPlayer(connectionId, wsConnection);
     });
 
 }

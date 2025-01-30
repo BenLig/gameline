@@ -7,15 +7,16 @@
     <link href="css/bootstrap.min.css" rel="stylesheet">
     <link href="css/style.css" rel="stylesheet">
     <script>
-        /* Global variables */
+         /* Global variables */
         let module = [];
         let canvas;
         let context;
         let localPlayer;
         let serverComm;
         let gameObjects = new Map();
-        const SERVER_COMM_PORT = ("<SERVER_COMM_PORT>" == "8100" ? 80 : "<SERVER_COMM_PORT>");
+        const SERVER_COMM_PORT = ("<SERVER_COMM_PORT>" == "8100" ? "" : "<SERVER_COMM_PORT>");
     </script>
+    <script src="js/reconnecting-websocket.js"></script>
     <script src="js/Drawing.js"></script>
     <script src="js/Button.js"></script>
     <script src="js/GameObjects.js"></script>
@@ -175,7 +176,7 @@
             function init() {
                 canvas = document.getElementById('canvas');
 				context = canvas.getContext('2d');
-                initGameRun("http://" + window.location.host.replace(/:\d+/, ""), SERVER_COMM_PORT);
+                initGameRun(window.location.protocol + "//" + window.location.host.replace(/:\d+/, ""), SERVER_COMM_PORT);
                 basculerEnModeAccueil(true);
             }
             
@@ -200,19 +201,19 @@
             function scoreRowHtml(playerName, stats) {
                 const html = `
                     <div class="row">
-                        <div class="col-md-2">        
+                        <div class="col-2">        
                             ${playerName}
                         </div>
-                        <div class="col-md-2">        
+                        <div class="col-2">        
                             ${stats.nbKilled}
                         </div>                
-                        <div class="col-md-2">        
+                        <div class="col-2">        
                             ${stats.nbShootOk}
                         </div>                
-                        <div class="col-md-2">        
+                        <div class="col-2">        
                             ${stats.nbGame}
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-2">
                             ${Math.floor((stats.playingTimeInMS/1000)/60)}m
                             ${Math.floor((stats.playingTimeInMS/1000) % 60)}s
                         </div>
@@ -235,19 +236,19 @@
                     <h5>Scores</h5>
                  </div>
                  <div id="zone-entete-score" class="row">
-                    <div class="col-md-2">        
+                    <div class="col-2">        
                         <strong></strong>
                     </div>
-                    <div class="col-md-2">        
+                    <div class="col-2">        
                         <strong>Ennemis explosés</strong>
                     </div>                    
-                    <div class="col-md-2">        
+                    <div class="col-2">        
                         <strong>Touchés</strong> 
                     </div>
-                    <div class="col-md-2">        
+                    <div class="col-2">        
                         <strong>Jeux</strong> 
                     </div>
-                    <div class="col-md-2">        
+                    <div class="col-2">        
                         <strong>Durée</strong> 
                     </div>
                  </div>
@@ -290,7 +291,7 @@
     <br>
 </div>
 
-<canvas id="canvas" style="border:5px solid lightgrey; display:block;">
+<canvas id="canvas" style="display:block;">
     Your browser does not support the HTML5 canvas tag.
 </canvas>
 

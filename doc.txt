@@ -1,11 +1,13 @@
 Le jeux fonctionne avec un serveur et n clients
 
 Le serveur est composé de :
- - script.js => le script principal qui initie les connexions avec les clients 
+ - script.js => le script principal qui lance le serveur Web et initie les connexions WS avec les clients 
  - game.js => le script qui gère les objets du jeu et les interactions avec les cliens
 
  Le client est composé de :
-
+  - gameline.html => gère les différents modes de la page web qui initie les dépendances JS et appelle "ClientGameRun.js"
+  - ClientGameRun.js ==> gère le jeu côté client
+  - ClientServerComm.js ==> encapsule la couche technique des WS
 
  Les objets suivants sont partagés :
 
@@ -22,5 +24,12 @@ Le protocole de communication avec le client est :
 - le serveur passe l'état du joueur à "WAITING" et envoie à tous le nom par "UPDATE OBJECT" 
 - le client doit envoyer "ENTER IN GAME" pour dire qu'il est veut démarrer, il efface tous ses
   objets du jeu sauf lui-même
-- à ce momemt le serveur envoie au client tous les objets en cours (sauf le player) non destroyed 
+- à ce momemt le serveur envoie au client tous les objets en cours (sauf le player) non desstroyed 
   puis à tous envoie le joueur à l'état "IN_GAME" de ce joueur
+
+- si le client est déconnecté parce que le serveur fait un arrêt relance :
+   - le client renvoie au serveur son ID en faisant un "SET ID" + l'ID et le nom du joueur
+   - le serveur vérifie qu'il connait l'ID. 
+        -> Si non il envoie un DELETE PLAYER sur cet ID puis envoie un SET GAME DATA et SET PLAYER NAME
+   - le client positionne l'utilisateur sur la page d'accueil
+   - le serveur insère ce joueur dans le jeu

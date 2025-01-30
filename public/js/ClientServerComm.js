@@ -1,20 +1,24 @@
 class ServerComm {
 
     constructor(url, port, receiveMessage) {
-        this.urlWebSocket = url +":" + port;
+        this.urlWebSocket = url + (port ? ":" + port : "");
         console.log(this.urlWebSocket);            
         this.receiveMessage = receiveMessage;
         this.ws = null;
         this.id = null;
         this.heartbeatInterval = null;
+        this.reconnectionData = null;
     }
 
+    setReconnectionData(param) {
+        this.reconnectionData = param;
+    }
 
     startHeartbeat() {
         clearInterval(this.heartbeatInterval);
         this.heartbeatInterval = setInterval(() => {
             if (this.ws.readyState === WebSocket.OPEN) {
-                this.ws.socket.send(JSON.stringify({ type: "ping" }));
+                this.ws.send(JSON.stringify({ type: "ping" }));
                 console.log("Ping envoyé");
             }
         }, 10000); // Ping toutes les 10 secondes
@@ -23,8 +27,50 @@ class ServerComm {
     sendMessage(param) {
         this.ws.send(JSON.stringify(param));
     }
+
+    init() {
+        // Connexion au WebSocket
+        this.ws = new ReconnectingWebSocket(this.urlWebSocket);
+
+        // Gestion des événements
+        this.ws.onopen = () => {
+            this.startHeartbeat();
+            console.log('Connecté au serveur WebSocket');
+            //Si l'identifiant n'est pas encore initialisé, c'est la 1ère connexion
+            //sinon c'est une tentative de reconnexion
+            if (this.id == null) {
+                console.log('send get id');
+                this.ws.send('{"text": "GET ID" }');
+            } else {
+                console.log('send set id');
+                this.reconnectionData.text = "SET ID";
+                this.ws.send(JSON.stringify(this.reconnectionData));
+            }
+        };
+
+        this.ws.onmessage = (webSocketMessage) => {
+            console.log('Message reçu:', webSocketMessage.data);
+            //console.log("Client Receives " + webSocketMessage.data);
+            const messageBody = JSON.parse(webSocketMessage.data);
+            if (this.id == null) {
+                //Le premier message reçu du serveur doit être l'ID attribué au client
+                this.id = messageBody.id;
+                console.log("ID CLIENT : " + this.id)
+                this.ws.send('{"text":"ID SET", "id":"' + this.id + '"}');
+            } else {
+                this.receiveMessage(messageBody);    
+            }
+
+
+        };
+
+        this.ws.onclose = () => {
+            console.warn('Connexion fermée, tentative de reconnexion...');
+        };
+    }   
+}
     
-    async init() {
+ /*   async init() {
         let wsConection = this;
         this.ws = await connectToServer(this.urlWebSocket);
         //Si l'identifiant n'est pas encore initialisé, c'est la 1ère connexion
@@ -85,5 +131,4 @@ class ServerComm {
                 }, 100);
             });
         }
-    }
-}
+    }*/

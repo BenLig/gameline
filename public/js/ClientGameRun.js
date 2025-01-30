@@ -55,10 +55,17 @@ function resizeCanvas() {
 }
 
 function updateButtonPosition() {
-    bLeft.setPosition(20, canvas.height - 75, 110, 70); 
-    bReturn.setPosition(canvas.width-235, canvas.height - 75, 80, 70); 
-    bRight.setPosition(165, canvas.height - 75, 110, 70); 
-    bFire.setPosition(canvas.width-130, canvas.height - 75, 110, 70); 
+    if (windowData.canvasWidth > 500) {
+        bLeft.setPosition(20, canvas.height - 75, 110, 70); 
+        bRight.setPosition(165, canvas.height - 75, 110, 70); 
+        bReturn.setPosition(canvas.width-235, canvas.height - 75, 80, 70); 
+        bFire.setPosition(canvas.width-130, canvas.height - 75, 110, 70); 
+    } else {
+        bLeft.setPosition(5, canvas.height - 75, 75, 70); 
+        bRight.setPosition(90, canvas.height - 75, 75, 70); 
+        bReturn.setPosition(canvas.width-170, canvas.height - 75, 80, 70); 
+        bFire.setPosition(canvas.width-80, canvas.height - 75, 75, 70);     
+    }
 }
 
 // Lorsque le joueur a été créé sans nom, il est à l'état INIT
@@ -67,6 +74,7 @@ function updateButtonPosition() {
 function setPlayerName(playerName) {
     localPlayer.name = playerName;
     serverComm.sendMessage({ text:"SET PLAYER NAME", playerName:localPlayer.name });
+    serverComm.setReconnectionData({id:localPlayer.id, name:localPlayer.name });
 }
 
 function enterInGame() {
@@ -84,7 +92,7 @@ function enterInGame() {
 function initGameRun(urlServerComm, portServerComm) {
     //Connexion au serveur
     serverComm = new ServerComm(urlServerComm, portServerComm, handleServerMessage);
-    console.log("ici" + serverComm.urlServerComm);
+    console.log("ici" + serverComm.urlWebSocket);
     serverComm.init();
     
     bLeft = new Button(context, windowData, "#ccccff", "#b3b3ff"); 
@@ -271,9 +279,9 @@ function drawWrappedObject(obj) {
 function draw(secondsPassed, timeStamp){
     context.fillStyle = "#EEEEEE";
     context.fillRect(0, 0, windowData.gameWidth, windowData.gameHeight);
-    context.strokeStyle = "#999999";
-    context.lineWidth=5;
-    context.strokeRect(0, 0, windowData.gameWidth, windowData.gameHeight);
+    //context.strokeStyle = "#999999";
+    //context.lineWidth=5;
+    //context.strokeRect(0, 0, windowData.gameWidth, windowData.gameHeight);
     //Le jeu peut être plus petit que le canvas
     if (windowData.needToclearBorder) {    
         context.clearRect(0, windowData.gameHeight, canvas.width, canvas.height);
@@ -408,9 +416,16 @@ function gameLoop(timeStamp) {
 }
 
 function handleServerMessage(message) {
-    //console.log(serverComm.id + " - reçu ");
     if (message.text == 'PLAYER DELETED') {
+        console.log("player deleted " + message.id);
         gameObjects.delete(message.id);
+        //Si c'est le joueur local, alors on supprime l'objet localPlayer et on retourne à l'accueil
+        //Cela veut dire qu'il y a eu un reboot du serveur et qu'il doit se reconnecter avec ce client
+        if (localPlayer != null && localPlayer.id == message.id) { 
+            console.log("local player to null ");
+            localPlayer = null;
+            basculerEnModeAccueil(true);
+        }
     } else if (message.text == 'NEW PLAYER') {
         let p = new PlayerClient(context, message);					
         if (localPlayer != null && localPlayer.id == p.id) { //Le joueur local débute son jeu, on reprend l'objet initial

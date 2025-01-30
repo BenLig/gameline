@@ -124,6 +124,7 @@ function onConnectedPlayer(id, wsConnection) {
 
 //Appelé quand le client donne son nom
 function onSetPlayerName(id, wsConnection, playerName) {
+    console.log("Player playerName " + playerName + " pour id " + id);
     let playerServer = gamePlayers.get(id);
     playerServer.status = PlayerStatus.WAITING;
     playerServer.name = playerName;
@@ -155,6 +156,8 @@ function chercheUnePlace() {
 
 //Appelé quand le client démarre une partie
 function onPlayerInGame(id, wsConnection) {
+    console.log("onPlayerInGame " + id);
+
     //On récupère le joueur qu'on réinitialise (il a déjà pu faire une partie)
     let playerServer = gamePlayers.get(id);
 
@@ -191,8 +194,37 @@ function onDeconnectedPlayer(id, wsConnection) {
     broadCast(JSON.stringify({text:'PLAYER DELETED', id:id}), broadCastTo.ALL_PLAYERS);
 }
 
+function onReconnectedPlayer(id, wsConnection, message) {
+
+    console.log("SET ID : " + id);
+    gamePlayers.forEach((playerServer, id) => {
+        console.log(id + " => " + playerServer.id + " = " + playerServer.name);
+    });
+    
+    let player = gamePlayers.get(id);
+    if (player == null) {
+        console.log("Player non retrouvé, on le supprime pour le recréer avec l'ID du client en repassant par l'accueil");
+        wsConnection.send(JSON.stringify({text:'PLAYER DELETED', id:id}));
+        broadCast(JSON.stringify({text:'PLAYER DELETED', id:id}), broadCastTo.ALL_PLAYERS);
+        onConnectedPlayer(id, wsConnection);
+        console.log("onConnectedPlayer appelé");
+        onSetPlayerName(id, wsConnection, message.name);
+        console.log("onSetPlayerName appelé");
+        return false;
+    } else {
+        player.isDestroyed = false;
+        player.wsConnection = wsConnection;
+        console.log("PLayer retrouvé");
+        return true;
+    } 
+    //gamePlayers.get(id).type = 'DELETED';
+    //gamePlayers.delete(id);
+    //broadCast(JSON.stringify({text:'PLAYER DELETED', id:id}), broadCastTo.ALL_PLAYERS);
+}
+
+
 function onJsonMessage(id, wsConnection, jsonMessage) {
-    //console.log(`New game message ${jsonMessage} from id ${id}`);
+    console.log(`New game message ${jsonMessage} from id ${id}`);
     let text = jsonMessage.text; 
     if (text == 'LEFT') {
         gamePlayers.get(id).left = (jsonMessage.value == 'true');
@@ -518,4 +550,4 @@ function gameLoop() {
     setTimeout(gameLoop, 1000/80);  // ~60 FPS
 }
   
-module.exports = { init, onConnectedPlayer, onDeconnectedPlayer, onJsonMessage, gameLoop }
+module.exports = { init, onConnectedPlayer, onDeconnectedPlayer, onReconnectedPlayer, onJsonMessage, gameLoop }
