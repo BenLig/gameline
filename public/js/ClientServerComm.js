@@ -1,27 +1,29 @@
 class ServerComm {
 
-    constructor(url, port, receiveMessage) {
+    constructor(url, port, pathname, receiveMessage) {
         this.urlWebSocket = url + (port ? ":" + port : "");
-        console.log(this.urlWebSocket);            
+        console.warn("URL = " + this.urlWebSocket);
         this.receiveMessage = receiveMessage;
         this.ws = null;
         this.id = null;
         this.heartbeatInterval = null;
         this.reconnectionData = null;
+        this.pathname = pathname;
     }
 
     setReconnectionData(param) {
         this.reconnectionData = param;
+        this.reconnectionData.room = this.pathname;
     }
 
     startHeartbeat() {
-        clearInterval(this.heartbeatInterval);
+       /* clearInterval(this.heartbeatInterval);
         this.heartbeatInterval = setInterval(() => {
             if (this.ws.readyState === WebSocket.OPEN) {
                 this.ws.send(JSON.stringify({ type: "ping" }));
                 console.log("Ping envoyé");
             }
-        }, 10000); // Ping toutes les 10 secondes
+        }, 10000); // Ping toutes les 10 secondes*/
     }
     
     sendMessage(param) {
@@ -40,7 +42,8 @@ class ServerComm {
             //sinon c'est une tentative de reconnexion
             if (this.id == null) {
                 console.log('send get id');
-                this.ws.send('{"text": "GET ID" }');
+                let message = { text: "GET ID", room: this.pathname };
+                this.ws.send(JSON.stringify(message));
             } else {
                 console.log('send set id');
                 this.reconnectionData.text = "SET ID";
@@ -49,7 +52,7 @@ class ServerComm {
         };
 
         this.ws.onmessage = (webSocketMessage) => {
-            console.log('Message reçu:', webSocketMessage.data);
+            //console.log('Message reçu:', webSocketMessage.data);
             //console.log("Client Receives " + webSocketMessage.data);
             const messageBody = JSON.parse(webSocketMessage.data);
             if (this.id == null) {
@@ -60,8 +63,6 @@ class ServerComm {
             } else {
                 this.receiveMessage(messageBody);    
             }
-
-
         };
 
         this.ws.onclose = () => {

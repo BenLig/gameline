@@ -7,7 +7,23 @@ const dirName = __dirname + "/public";
 const game = require('./serverFiles/game.js');
 
 const WebSocket = require('ws');
+const GameServer = require('./serverFiles/game.js');
+//Permet d'identifier les salles existantes et le besoin d'en créer une nouvelle ou pas
+//clé = nom de la salle, valeur = gameServer
+const games = new Map();
+//Permet de retrouver pour un client l'id unique qui permet de l'identifier et sa salle 
+//clé = wsConnection, valeur { id / game }
 const wsClients = new Map();
+
+//Retourne une salle existante ou la créée si besoin
+function getGameEntrie(roomName) {
+    let gameEntrie = games.get(roomName);
+    if (! gameEntrie) {
+        gameEntrie = new GameServer();
+        games.set(roomName, gameEntrie);
+    }
+    return gameEntrie;        
+}
 
 function uuidv4() {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
@@ -18,45 +34,47 @@ function uuidv4() {
 
 // A la 1ère connection, le client doit demander "GET ID" et le serveur répond un JSON avec l'ID
 // puis le client répond ID SET avec l'ID, alors le jeu peut commencer pour le client
-function handleWebSocketConnection(wsConnection) {
+function handleNewConnection(wsConnection) {
     console.log("New connection");      
     wsConnection.on('message', (messageAsString) => {
-        console.log("Server - onMessage : " + messageAsString);
+        //console.log("Server - onMessage : " + messageAsString);
         const message = JSON.parse(messageAsString);
-        if (message.text == 'GET ID') {
-            const connectionId = uuidv4();
-            wsClients.set(wsConnection, connectionId);
-            wsConnection.send('{"id":"' + connectionId + '"}');
-        } else if (message.text == 'SET ID') {
-            const connectionId = wsClients.get(wsConnection);
-            if (connectionId == null) { // c'est une nouvelle connexion
-                let ret = game.onReconnectedPlayer(message.id, wsConnection, message);
-                wsClients.set(wsConnection, message.id);
-            }            
-        } else if (message.text == 'ID SET') {
-                const connectionId = wsClients.get(wsConnection);
-                if (message.id == connectionId) game.onConnectedPlayer(connectionId, wsConnection);
-        } else {
-            const connectionId = wsClients.get(wsConnection);
-            if (connectionId) { 
-                game.onJsonMessage(connectionId, wsConnection, message);
+        let client = wsClients.get(wsConnection);
+        if (!client) { // client inconnu il faut l'initier à partir du protocole
+            if (message.text == 'GET ID') {       // soit primo connexion
+                const game = getGameEntrie(message.room);
+                games.set(message.room, game);
+                client = { id:uuidv4(), game:game };
+                wsClients.set(wsConnection, client);
+                wsConnection.send(`{"id":"${client.id}"}`);
+            } else if (message.text == 'SET ID') { // soit reconnexion
+                client = { id:message.id, game: getGameEntrie(message.room) };
+                wsClients.set(wsConnection, client);
+                client.game.onReconnectedPlayer(client.id, wsConnection, message);
             } else {
-                console.warn("Message d'un client non reconnu !");
-            }
+                console.warn("Message non compris d'un client non reconnu !");
+            }         
+        } else if (message.text == 'ID SET') { 
+            if (message.id == client.id) client.game.onConnectedPlayer(client.id, wsConnection);
+        } else { // transférer le message au jeu
+            client.game.onJsonMessage(client.id, wsConnection, message);
         }        
     });
 
     wsConnection.on("close", () => {
         console.log("Delete connection");
-        const connectionId = wsClients.get(wsConnection);
-        wsClients.delete(wsConnection);   
-        game.onDeconnectedPlayer(connectionId, wsConnection);
+        const client = wsClients.get(wsConnection);
+        if (client) { // déconnexion d'un client non connu 
+            wsClients.delete(wsConnection);   
+            client.game.onDeconnectedPlayer(client.id, wsConnection);
+        }
     });
 
 }
 
 // Fonction pour servir les fichiers statiques
 function serveFile(res, filePath, contentType) {
+    console.log("serve file");
     fs.readFile(filePath, (err, data) => {
         if (err) {
             res.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -102,24 +120,24 @@ function handleRestRequest(req, res) {
 
 // Créer le serveur
 const server = http.createServer((req, res) => {
-    if (req.url === '' || req.url === '/') {
-        // Si la requête est pour la page d'accueil
+    if (req.url === '' || req.url === '/') { //|| req.url.search('\\.') == 0) {
+        // Si la requête est pour la page d'accueil, soit termine par / soit par un mot sans "."
         const filePath = path.join(dirName, 'gameline.html');        
         serveFile(res, filePath, 'text/html');
-    } else if (req.url.search('.html') > 0) {
-        const urlFilePath = req.url.substring(0, req.url.search('.html') + 5)
+    } else if (req.url.search('\\.html') > 0) {
+        const urlFilePath = req.url.substring(0, req.url.search('\\.html') + 5) // extrait la partie path sans param
 		const filePath = path.join(dirName, urlFilePath);
         serveFile(res, filePath, 'text/html');
-	} else if (req.url.endsWith('css')) {
+	} else if (req.url.endsWith('.css')) {
         const filePath = path.join(dirName, req.url);
         serveFile(res, filePath, 'text/css');
-	} else if (req.url.endsWith('js')) {
+	} else if (req.url.endsWith('.js')) {
         const filePath = path.join(dirName, req.url);
         serveFile(res, filePath, 'text/javascript');
-    } else if (req.url.endsWith('png')) {
+    } else if (req.url.endsWith('.png')) {
         const filePath = path.join(dirName, req.url);
         serveFile(res, filePath, 'img/png');
-    } else if (req.url.endsWith('jpg')) {
+    } else if (req.url.endsWith('.jpg')) {
         const filePath = path.join(dirName, req.url);
         serveFile(res, filePath, 'img/jpeg');
     } else {
@@ -130,7 +148,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocket.Server({ server });
 // new WebSocket.Server({ host: '0.0.0.0', port: 3002 });
-wss.on('connection', handleWebSocketConnection);
+wss.on('connection', handleNewConnection);
 
 const regexWifi = /wi-fi/i;
 const regexWlan = /wlan/i;
@@ -157,6 +175,27 @@ server.listen(port, host, () => {
     console.log(`Serveur en fonctionnement sur http://${host}:${port}`);
 });
 
-game.init();
-game.gameLoop();
 
+function gameLoop() {
+    games.forEach(game => {
+        game.gameLoop();
+    });
+
+    // Relance l'animation après un court délai
+    setTimeout(gameLoop, 1000/80);  // ~60 FPS
+}
+
+function checkGame() {
+    games.forEach((game, roomName) => {
+        if (game.cptMessage == 0) {
+            games.delete(roomName);
+            console.log("Suppression de la salle " + roomName);
+        } else {
+            game.cptMessage = 0;
+        }
+    });
+    setTimeout(checkGame, 60000);
+}
+
+gameLoop();
+checkGame();

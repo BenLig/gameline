@@ -22,7 +22,7 @@ function drawArrow(ctx,fromx, fromy, tox, toy,lw,hlen,color) {
 
 function Message(text) {
   this.text = text;
-  this.time = 2;
+  this.time = 2.5;
   this.activated = true;
 
   this.draw = (secondsPassed, x, y) => {
@@ -30,7 +30,6 @@ function Message(text) {
     this.activated = (this.time > 0);
     context.fillText(this.text, x, y);
   }
-
 }
 
 function Shake() {
