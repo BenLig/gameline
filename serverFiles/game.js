@@ -1,3 +1,4 @@
+const GameParam = require('../public/js/GameParam.js');
 const  { Stats, WrapCoord, Alien, Collision, Bullet, PlayerStatus, PlayerServer, Wall, Stone } = require('./../public/js/GameObjects.js');
 
 class GameServer {
@@ -7,7 +8,7 @@ class GameServer {
         ALL_PLAYERS: 1
     }
     
-    constructor(gameWidth = 1400, gameHeight = 700) {
+    constructor(gameWidth = 1400, gameHeight = 700, gameParam = new GameParam()) {
         this.vibrantColors = [
             "#FF33FF", "#33FF57", "#33C3FF", "#FF5733", "#C70039", "#900C3F",
             "#581845", "#28A745", "#FF4500", "#FFD700", "#ADFF2F", "#00FF7F",
@@ -22,21 +23,21 @@ class GameServer {
             'DEFAULTSPEED':this.onPlayer_DEFAULTSPEED.bind(this),
             'RETURN':this.onPlayer_RETURN.bind(this),
             'SET PLAYER NAME':this.onPlayer_SET_PLAYER_NAME.bind(this),
-            'ENTER IN GAME':this.onPlayer_ENTER_IN_GAME.bind(this)
+            'SET GAME DATA':this.onPlayer_SET_GAME_DATA.bind(this),
+            'ENTER IN GAME':this.onPlayer_ENTER_IN_GAME.bind(this),
+            'EXIT GAME':this.onPlayer_EXIT_GAME.bind(this)
            };
 
         this.nextPlayerColor = 0;
-        //Pour surveiller l'activité
-        this.cptMessage = 0;
         this.gameObjects = [];
         this.gamePlayers = new Map();
-        this.gameData = { gameWidth, gameHeight };
+        this.gameData = { gameWidth, gameHeight, gameParam };
         this.wrapCoord = new WrapCoord(gameWidth, gameHeight);
         this.objectsCpt = 0;
         this.oldTimeStamp = null;
         this.refresh = 0;
 
-        for (let i = 0; i < 5; i++) {				
+        for (let i = 0; i < 6; i++) {				
             const stone = this.generateStone(false);
             this.gameObjects.push(stone);
         }
@@ -50,13 +51,19 @@ class GameServer {
         return this.objectsCpt++;
     }
 
-    chercheUnePlace() {
+    chercheUnePlace(width, height) {
         let trouve = false;
         let x, y;
+
         while (!trouve) {
             x = 50 + Math.random()*this.gameData.gameWidth - 25;
-            y = 50 + Math.random()*this.gameData.gameHeight - 25;        
-            trouve = !this.gameObjects.some(obj => !obj.isDestroyed && Math.abs(obj.x - x) < 50 && Math.abs(obj.y - y) < 50);
+            y = 50 + Math.random()*this.gameData.gameHeight - 25;
+            let coord1 = { x1:x - 50, y1:y - 50, x2:x + width + 50, y2:y + height + 50};
+            
+            trouve = !this.gameObjects.some((obj) => {
+                let coord2 = obj.getCoordinatesForCollisionDetection();
+                return !obj.isDestroyed && this.detectACollision(coord1.x1, coord1.y1, coord1.x2, coord1.y2, coord2.x1, coord2.y1, coord2.x2, coord2.y2);
+            });
         }
         return {x, y};
     }
@@ -64,7 +71,7 @@ class GameServer {
     generateStone() {
         const width = Math.random()*50 + Stone.minSize;
         const height = Math.random()*50 + Stone.minSize;
-        const place = this.chercheUnePlace();
+        const place = this.chercheUnePlace(width, height);
         const vx = 1-Math.random()*2;
         const vy = 1-Math.random()*2;
         const speed = (Math.random()*10)*20+5;
@@ -74,7 +81,7 @@ class GameServer {
 
     generateAlien() {
         const width = Math.random()*20 + 10;
-        const place = this.chercheUnePlace();
+        const place = this.chercheUnePlace(width, width);
         const vx = 1-Math.random()*2;
         const vy = 1-Math.random()*2;
         const speed = Math.random()*50+10;
@@ -160,8 +167,8 @@ class GameServer {
         } 
     }
 
-       //Appelé quand le client donne son nom
-       onPlayer_SET_PLAYER_NAME(id, wsConnection, jsonMessage) {
+    //Appelé quand le client donne son nom
+    onPlayer_SET_PLAYER_NAME(id, wsConnection, jsonMessage) {
         let playerServer = this.gamePlayers.get(id);
         playerServer.status = PlayerStatus.WAITING;
         playerServer.name = jsonMessage.playerName;
@@ -169,6 +176,24 @@ class GameServer {
         let jsonObj = playerServer.toJson();
         jsonObj.text = 'UPDATE OBJECT';
         this.broadCast(JSON.stringify(jsonObj), GameServer.broadCastTo.ALL_PLAYERS);
+    }
+
+    //Le joueur peut envoyer un paramétrage qui prend le dessus
+    //cela fait sortir tout le monde qui se met à niveau
+    onPlayer_SET_GAME_DATA(id, wsConnection, jsonMessage) {
+        Object.assign(this.gameData, jsonMessage);
+        //Faire sortir tout le monde
+        this.gamePlayers.forEach(playerServer => {
+            this.exitPlayerParty(playerServer);
+            let objJson = playerServer.toJson();
+            objJson.text = 'EXIT GAME';
+            objJson.message = `${playerServer.name} quitte le jeu`;
+            this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
+        });
+
+        //Communiquer les nouveaux paramètres
+        this.gameData.text = 'SET GAME DATA';
+        this.broadCast(JSON.stringify(this.gameData), GameServer.broadCastTo.ALL_PLAYERS);
     }
 
     onEndOfBonus(playerServer) {
@@ -180,6 +205,28 @@ class GameServer {
             jsonObj.message = `${playerServer.name} perd son super canon`;
         }
         this.broadCast(JSON.stringify(jsonObj), GameServer.broadCastTo.ONLY_IN_GAME_PLAYERS);
+    }
+
+    // A appeler lorsque le joueur quitte le jeu de lui-même ou parce qu'il a explosé
+    exitPlayerParty(player) {
+        player.status = PlayerStatus.WAITING;
+        player.setDestroyed();                           
+        //Gestion des statistiques
+        player.endParty();
+        this.gamePlayers.forEach((p, key) => {
+            let jsonWithStats = p.toJsonWithUpdatedStats();
+            jsonWithStats.text = "UPDATE OBJECT";                               
+            player.wsConnection.send(JSON.stringify(jsonWithStats));
+        });
+    }
+
+    onPlayer_EXIT_GAME(id, wsConection) {
+        let playerServer = this.gamePlayers.get(id);
+        this.exitPlayerParty(playerServer);
+        let objJson = playerServer.toJson();
+        objJson.text = 'EXIT GAME';
+        objJson.message = `${playerServer.name} quitte le jeu`;
+        this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
     }
 
     //Appelé quand le client démarre une partie
@@ -278,7 +325,6 @@ class GameServer {
     }
 
     onJsonMessage(id, wsConnection, jsonMessage) {
-        this.cptMessage++;
         let text = jsonMessage.text; 
         let fun = this.functionHandleonPlayerMessageEvent[text];
         if (fun) {
@@ -290,7 +336,8 @@ class GameServer {
         return o1x <= o2x2 && o1x2 >= o2x && o1y <= o2y2 && o1y2 >= o2y;
     } 
 
-     detectCollisions() {
+    //Fonction qui va comparer chaque objet pour détecter leur collision et la gérer
+    detectCollisions() {
 
         //this.gameObjects = this.gameObjects.filter((obj) => obj.isDestroyed && obj.type != PlayerServer.type);
         this.gameObjects.sort((a, b) => a.getCoordinatesForCollisionDetection().x1 - b.getCoordinatesForCollisionDetection().x1);
@@ -337,22 +384,17 @@ class GameServer {
                     }
                     if (playerCollided) {
                         let victimeDe = "";
-                        if (alien) {
-                            victimeDe = "victime d'un choc avec un alien";
-                            playerCollided.r += Math.PI;
-                            playerCollided.vy = Math.sin(playerCollided.r);
-                            playerCollided.vx = Math.cos(playerCollided.r);    
-                        } if (stone) {
-                            victimeDe = "victime d'une pierre";
+                        if (alien || stone) {
+                            victimeDe = `victime d'un choc avec un${alien ? " alien":"e pierre"}`;
                             playerCollided.r += Math.PI;
                             playerCollided.vy = Math.sin(playerCollided.r);
                             playerCollided.vx = Math.cos(playerCollided.r);    
                         } else if (bullet) {
-                            if (bullet.player != playerCollided) {
-                                victimeDe = "victime du tir de " + bullet.player.name;        
-                                bullet.player.currentPartyStats.nbShootOk++;        
-                            } else {
+                            if (bullet.player == playerCollided) {
                                 victimeDe = "victime de lui-même";        
+                            } else {
+                                victimeDe = "victime du tir de " + bullet.player.name;        
+                                bullet.player.currentPartyStats.incNbShootOk();
                             }
                         } else {
                             let otherCollided = (obj1 == playerCollided ? obj2 : obj1);
@@ -367,10 +409,9 @@ class GameServer {
                             messageDeCollision = `${playerCollided.name} est ${etat}, ${victimeDe}`;
                         } else {
                             messageDeCollision = `Le vaisseau de ${playerCollided.name} a explosé, ${victimeDe}`;
-                            playerCollided.status = PlayerStatus.WAITING;
-                            playerCollided.setDestroyed();                           
+                            this.exitPlayerParty(playerCollided);
                             if (bullet && bullet.player.type == PlayerServer.type && bullet.player != playerCollided) {
-                                bullet.player.currentPartyStats.nbKilled++;
+                                bullet.player.currentPartyStats.incNbKilled();
                                 messageDeScore = `Score de ${bullet.player.name} : ${Stats.getScore(bullet.player.currentPartyStats, bullet.player.totalPartiesStats)}`;
                             }
                             let jsonPlayerDies = {
@@ -378,13 +419,6 @@ class GameServer {
                                 x:(coord1.x1+coord1.x2)/2, y:(coord1.y1+coord1.y2)/2, status:playerCollided.status 
                             }; 
                             this.broadCast(JSON.stringify(jsonPlayerDies), GameServer.broadCastTo.ALL_PLAYERS);
-                            //Gestion des statistiques et envoi au joueur touché
-                            playerCollided.endParty();
-                            this.gamePlayers.forEach((player, key) => {
-                                let jsonWithStats = player.toJsonWithUpdatedStats();
-                                jsonWithStats.text = "UPDATE OBJECT";                               
-                                playerCollided.wsConnection.send(JSON.stringify(jsonWithStats));
-                            });
                         }
                     } 
 
@@ -392,7 +426,7 @@ class GameServer {
                         bullet.setDestroyed();
                         if (bullet.player.type == PlayerServer.type) {
                             if ( bullet.player != playerCollided) {
-                                bullet.player.currentPartyStats.nbShootOk++;
+                                bullet.player.currentPartyStats.incNbShootOk();
                             }
 
                             if (stone && stone.lives-- <= 0) {
@@ -402,7 +436,7 @@ class GameServer {
                                     if (bullet.player.lives < PlayerServer.defaultLives) {
                                         bullet.player.lives++;
                                         messageDeCollision += ` et a gagné une vie`;
-                                    } else if (Math.random() * 10 < 1) {
+                                    } else if (Math.random() * 10 < 2) {
                                         if (Math.random() * 2 < 1) {
                                             messageDeCollision += ` et devient invisible`;
                                             bullet.player.bonus = PlayerServer.bonusInvisible;
@@ -440,7 +474,7 @@ class GameServer {
                                 if (alien.hurt()) {
                                     messageDeCollision = `${bullet.player.name} a détruit un alien`;
                                     alien.setDestroyed(true);
-                                    bullet.player.currentPartyStats.nbAlienKilled++;
+                                    bullet.player.currentPartyStats.incNbAlienKilled();
                                     messageDeScore = `Score de ${bullet.player.name} : ${Stats.getScore(bullet.player.currentPartyStats, bullet.player.totalPartiesStats)}`;
                                 } else {
                                     messageDeCollision = `${bullet.player.name} touche un alien`;
@@ -519,6 +553,10 @@ class GameServer {
                     let objJson = obj.toJson();
                     objJson.text = 'UPDATE OBJECT';
                     this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
+                    //Si le joueur venait de franchir un bord, on l'enlève, car s'il était à nouveau transmis
+                    //suite à une détection de collision par exemple, il y aurait 2 fois suite la même information
+                    //déclenchant une mauvaise tranlation
+                    this.wrapCoord.reinitAppear(obj);  
                 } else if (obj.type == Alien.type) {
                     let bullets = obj.fire();
                     if (bullets) {

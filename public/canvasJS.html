@@ -318,8 +318,7 @@
 			}
 
 			function handleServerMessage(message) {
-				//console.log(serverComm.id + " - reçu ");
-				console.log(message);
+				//console.log(message);
 				if (message.text == 'NEW PLAYER') {
 					const p = new PlayerClient(windowData, context, message);					
 					gameObjects.push(p);

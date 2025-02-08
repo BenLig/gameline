@@ -6,7 +6,7 @@ class WrapCoord {
     }
 
     // Fonction pour gérer les coordonnées "wrap-around". 
-    // Met à jour les coordonnées X/Y d'un GameObject ainsi que l'état appearRight ...
+    // Met à jour les coordonnées X/Y d'un GameObject ainsi que les états appear Right/Left/Top/Bottom ...
     wrap(obj) {
         let wrappedCoordX = obj.x;
         let wrappedCoordY = obj.y;
@@ -28,13 +28,21 @@ class WrapCoord {
 
         obj.x = wrappedCoordX;
         obj.y = wrappedCoordY;
-    };
+    }
+
+    reinitAppear(obj) {
+        obj.appearBottom = obj.appearLeft = obj.appearTop = obj.appearRight = false;
+    }
+
 
 }
 
-class NoWrapCoord {
+class NoWrapCoord extends WrapCoord {
 
-    constructor() {}
+    constructor() {
+        super();
+    }
+
     wrap(obj) {}
 }
 
@@ -200,7 +208,7 @@ class Bullet extends GameObject {
 class Stats {
 
     static getScore(o1, o2) {
-        return o1.nbKilled * 100 + o1.nbShootOk + o1.nbAlienKilled * 10 + (o2 ? Stats.getScore(o2) : 0);
+        return o1.nbKilled * 20 + o1.nbAlienKilled * 10 + o1.nbShootOk + (o2 ? Stats.getScore(o2) : 0);
     }
 
     constructor() {
@@ -211,6 +219,26 @@ class Stats {
         this.startTimestamp = new Date().getTime();
         this.endTimestamp = null;
         this.playingTimeInMS = 0;
+        this.score = 0;
+    }
+
+    getPreComputedScore() {
+        return this.score;
+    }
+
+    incNbShootOk() {
+        this.nbShootOk++;
+        this.score = Stats.getScore(this);
+    }
+
+    incNbKilled() {
+        this.nbKilled++;        
+        this.score = Stats.getScore(this);
+    }
+
+    incNbAlienKilled() {
+        this.nbAlienKilled++;        
+        this.score = Stats.getScore(this);
     }
 
     //Ajoute les statistiques. 
@@ -226,6 +254,7 @@ class Stats {
     stop() {
         this.endTimestamp = new Date().getTime();
         this.playingTimeInMS = (this.endTimestamp - this.startTimestamp);
+        this.score = Stats.getScore(this);
     }
 
     toJson() {
@@ -237,7 +266,6 @@ class Stats {
         return { nbGame:this.nbGame, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
                  playingTimeInMS:(this.endTimestamp ? this.endTimestamp - this.startTimestamp : 0) } ;
     }
-
 
     updateFromJson(json) {
         Object.assign(this, json);
@@ -284,7 +312,13 @@ class Player extends GameObject {
         this.elapsedForAccelerate = 0;
         this.totalPartiesStats = new Stats();
         this.currentPartyStats = new Stats();
+        this.bestPartyStats = new Stats();
         this.bonus = 0;
+        this.score = 0;
+    }
+
+    getScore() {
+        return Stats.getScore(this.currentPartyStats, this.totalPartiesStats);
     }
     
     setAngle(angle) {
@@ -293,6 +327,8 @@ class Player extends GameObject {
         this.vx = Math.cos(this.r);
     }
 
+    // Attention : écrase toutes les fonctions des sous-objets qui transitent dans le Json 
+    // ex : Stats
     updateFromJson(json) {
         Object.assign(this, json);
     }
@@ -303,13 +339,14 @@ class Player extends GameObject {
                  isColliding:this.collision.isColliding, name:this.name, speed:this.speed,
                  lastCollidingElapsed:this.collision.lastCollidingElapsed,
                  appearBottom:this.appearBottom, appearLeft:this.appearLeft, 
-                 appearRight:this.appearRight, appearTop:this.appearTop, bonus:this.bonus }
+                 appearRight:this.appearRight, appearTop:this.appearTop, bonus:this.bonus, score:this.currentPartyStats.score }
     }
 
     toJsonWithUpdatedStats() {
         let json = this.toJson();
         json.totalPartiesStats = this.totalPartiesStats.toJson();
         json.currentPartyStats = this.currentPartyStats.toJsonWithUpdatedPlayingTime();
+        json.bestPartyStats = this.bestPartyStats.toJson();
         return json;
     }
     
@@ -323,12 +360,12 @@ class Player extends GameObject {
         if (this.right) {
             this.setAngle(this.r + secondsPassed * this.speedTurn);
         }
-
+        
         this.oldCoordonnates = { x1:this.x, y1:this.y, x2:this.x2, y2:this.y2 };
         this.x += this.vx * secondsPassed * this.speed;
         this.y += this.vy * secondsPassed * this.speed;
-        this.appearBottom = this.appearLeft = this.appearTop = this.appearRight = false;
-        wrapCoord.wrap(this); 
+        wrapCoord.reinitAppear(this);
+        wrapCoord.wrap(this);
 
         //if (this.appearBottom || this.appearRight || this.appearLeft || this.appearTop) {
         //    console.log("player : " + this.appearBottom + "/" + this.appearRight + "/"+ this.appearLeft +"/"+ this.appearTop);
@@ -403,6 +440,9 @@ class PlayerServer extends Player {
 
     endParty() {
         this.currentPartyStats.stop();
+        if (! this.bestPartyStats || this.bestPartyStats.score < this.currentPartyStats.score) {
+            this.bestPartyStats = this.currentPartyStats;
+        }
     }
 }
 
@@ -431,14 +471,6 @@ class PlayerClient extends Player {
         if (this.wasFire && !this.fire) { 
             this.onPlayerEvent(this, "FIRE");
             this.wasFire = false;
-            /*if (this.elapsedOnFire < Player.minFireElapsedTimeForAccelerate) {
-                this.onPlayerEvent(this, "FIRE");
-            } else {
-                this.speed = Player.defaultSpeed;    
-                this.onPlayerEvent(this, "DEFAULTSPEED");
-            }
-            this.elapsedOnFire = 0;    
-            this.wasFire = false;*/
         }
         if (this.wasReturn && !this.return) {
             if (this.elapsedForAccelerate < Player.minElapsedTimeForAccelerate) {
@@ -573,17 +605,6 @@ class Stone extends GameObject {
 
     updateFromJson(json) {
         Object.assign(this, json);
-/*
-        this.x = json.x;
-        this.y = json.y;
-        this.width = json.width;
-        this.height = json.height;
-        this.speed = json.speed;
-        this.vx=json.vx;
-        this.vy=json.vy;
-        this.x2=json.x2;
-        this.y2=json.y2;
-        this.isDestroyed=json.isDestroyed;*/
     }
 
     drawSprite(sprite,x,y) {

@@ -4,25 +4,26 @@ const os = require('os');
 const networkInterfaces = os.networkInterfaces();
 const path = require('path');
 const dirName = __dirname + "/public";
-const game = require('./serverFiles/game.js');
-
 const WebSocket = require('ws');
 const GameServer = require('./serverFiles/game.js');
 //Permet d'identifier les salles existantes et le besoin d'en créer une nouvelle ou pas
-//clé = nom de la salle, valeur = gameServer
-const games = new Map();
+//clé = nom de la salle, valeur = { game, players, cptMessage }
+const gameRooms = new Map();
 //Permet de retrouver pour un client l'id unique qui permet de l'identifier et sa salle 
-//clé = wsConnection, valeur { id / game }
+//clé = wsConnection, valeur = { id / gameRoom }
 const wsClients = new Map();
 
 //Retourne une salle existante ou la créée si besoin
-function getGameEntrie(roomName) {
-    let gameEntrie = games.get(roomName);
-    if (! gameEntrie) {
-        gameEntrie = new GameServer();
-        games.set(roomName, gameEntrie);
+function getOrCreateGameRoom(roomName) {
+    let gameRoom = gameRooms.get(roomName);
+    if (! gameRoom) {
+        gameRoom = { 
+                game:new GameServer(), 
+                players: new Map(), 
+                cptMessage:0 };
+        gameRooms.set(roomName, gameRoom);
     }
-    return gameEntrie;        
+    return gameRoom;        
 }
 
 function uuidv4() {
@@ -42,22 +43,23 @@ function handleNewConnection(wsConnection) {
         let client = wsClients.get(wsConnection);
         if (!client) { // client inconnu il faut l'initier à partir du protocole
             if (message.text == 'GET ID') {       // soit primo connexion
-                const game = getGameEntrie(message.room);
-                games.set(message.room, game);
-                client = { id:uuidv4(), game:game };
+                const gameRoom = getOrCreateGameRoom(message.room);
+                client = { id:uuidv4(), gameRoom:gameRoom };
                 wsClients.set(wsConnection, client);
                 wsConnection.send(`{"id":"${client.id}"}`);
             } else if (message.text == 'SET ID') { // soit reconnexion
-                client = { id:message.id, game: getGameEntrie(message.room) };
+                client = { id:message.id, gameRoom: getOrCreateGameRoom(message.room) };
                 wsClients.set(wsConnection, client);
-                client.game.onReconnectedPlayer(client.id, wsConnection, message);
+                client.gameRoom.game.onReconnectedPlayer(client.id, wsConnection, message);
             } else {
-                console.warn("Message non compris d'un client non reconnu !");
+                console.warn("Message non compris d'un client non reconnu : " + messageAsString);
             }         
         } else if (message.text == 'ID SET') { 
-            if (message.id == client.id) client.game.onConnectedPlayer(client.id, wsConnection);
+            client.gameRoom.cptMessage++;
+            if (message.id == client.id) client.gameRoom.game.onConnectedPlayer(client.id, wsConnection);
         } else { // transférer le message au jeu
-            client.game.onJsonMessage(client.id, wsConnection, message);
+            client.gameRoom.cptMessage++;
+            client.gameRoom.game.onJsonMessage(client.id, wsConnection, message);
         }        
     });
 
@@ -66,7 +68,7 @@ function handleNewConnection(wsConnection) {
         const client = wsClients.get(wsConnection);
         if (client) { // déconnexion d'un client non connu 
             wsClients.delete(wsConnection);   
-            client.game.onDeconnectedPlayer(client.id, wsConnection);
+            client.gameRoom.game.onDeconnectedPlayer(client.id, wsConnection);
         }
     });
 
@@ -120,7 +122,7 @@ function handleRestRequest(req, res) {
 
 // Créer le serveur
 const server = http.createServer((req, res) => {
-    if (req.url === '' || req.url === '/') { //|| req.url.search('\\.') == 0) {
+    if (req.url === '' || req.url === '/' || req.url.search('\\.') < 0) {
         // Si la requête est pour la page d'accueil, soit termine par / soit par un mot sans "."
         const filePath = path.join(dirName, 'gameline.html');        
         serveFile(res, filePath, 'text/html');
@@ -177,24 +179,26 @@ server.listen(port, host, () => {
 
 
 function gameLoop() {
-    games.forEach(game => {
-        game.gameLoop();
+    gameRooms.forEach(gameRoom => {
+        gameRoom.game.gameLoop();
     });
 
     // Relance l'animation après un court délai
     setTimeout(gameLoop, 1000/80);  // ~60 FPS
 }
 
+//Chaque message de la salle génère +1 au compteur qui est régulièrement remis à 0
+//s'il reste à 0 après 2min la salle est supprimée
 function checkGame() {
-    games.forEach((game, roomName) => {
-        if (game.cptMessage == 0) {
-            games.delete(roomName);
+    gameRooms.forEach((gameRoom, roomName) => {
+        if (gameRoom.cptMessage == 0) {
+            gameRooms.delete(roomName);
             console.log("Suppression de la salle " + roomName);
         } else {
-            game.cptMessage = 0;
+            gameRoom.cptMessage = 0;
         }
     });
-    setTimeout(checkGame, 60000);
+    setTimeout(checkGame, 120000);
 }
 
 gameLoop();

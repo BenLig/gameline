@@ -17,14 +17,15 @@ Le protocole de communication avec le client est :
 - le serveur répond via script.js avec l'ID
 - le client repond avec "ID SET" et l'ID
 - le serveur vérifie l'ID et prévient game.js qui :
-   o sur "onConnectedPlayer", envoie au client "SET GAME DATA" puis à tous un "NEW PLAYER" à l'état INIT
+   o sur "onConnectedPlayer", envoie au client "SET GAME DATA" (contient le paramétrage de la salle) 
+    puis à tous un "NEW PLAYER" à l'état INIT
    o le serveur envoie aussi l'ensemble des players existants quelque soit leur statut / état isDestroyed 
    o afin que le client sache tous ceux qui sont connectés
 - le client doit ensuite envoyer le nom par "SET PLAYER NAME"
 - le serveur passe l'état du joueur à "WAITING" et envoie à tous le nom par "UPDATE OBJECT" 
 - le client doit envoyer "ENTER IN GAME" pour dire qu'il est veut démarrer, il efface tous ses
   objets du jeu sauf lui-même
-- à ce momemt le serveur envoie au client tous les objets en cours (sauf le player) non desstroyed 
+- à ce momemt le serveur envoie au client tous les objets en cours non desstroyed 
   puis à tous envoie le joueur à l'état "IN_GAME" de ce joueur
 
 - si le client est déconnecté parce que le serveur fait un arrêt relance :
@@ -33,3 +34,17 @@ Le protocole de communication avec le client est :
         -> Si non il envoie un DELETE PLAYER sur cet ID puis envoie un SET GAME DATA et SET PLAYER NAME
    - le client positionne l'utilisateur sur la page d'accueil
    - le serveur insère ce joueur dans le jeu
+
+- si le client veut sortir, il demande EXIT GAME et il est sorti par le serveur, avec EXIT GAME en retour
+- si un client impose une nouvelle configuration, un EXIT GAME et transmis puis un SET DATA GAME 
+
+- Quand le joueur se connecte, son score est à 0, son meilleur score aussi
+- Soit la configuration est 
+     - "salle fermée" => il doit attendre le début d'une partie. 
+                         si il meurt ou quitte la partie, on lui affiche son score obtenue durant la partie
+                         et le score de ceux de la partie qui s'actualise lorsqu'ils sortent de la partie
+                         il devra attendre le début de la partie suivante pour rejouer
+     - "salle ouverte" => il peut entrer directement
+                         si il meurt, il rerentre dans la partie, son score est remis à 0
+
+ 

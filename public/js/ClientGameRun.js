@@ -70,7 +70,7 @@ function updateButtonPosition() {
 
 // Lorsque le joueur a été créé sans nom, il est à l'état INIT
 // Lorsqu'il a un nom, il peut rentrer à l'état WAIT
-// Lorsque le joueur a été créé avec un nom, il est à l'état IN_GAME
+// Lorsque le joueur a été créé avec un nom et qu'il démarre une partie, il est à l'état IN_GAME
 function setPlayerName(playerName) {
     localPlayer.name = playerName;
     serverComm.sendMessage({ text:"SET PLAYER NAME", playerName:localPlayer.name });
@@ -81,10 +81,7 @@ function enterInGame() {
     //Réinitialise les objets du jeu
     gameObjects.clear();
     serverComm.sendMessage({ text:"ENTER IN GAME" });
-    windowData.translateX = 0;
-    windowData.translateY = 0;
     resizeCanvas();
-    //oldTimeStamp = null;new Date().getTime();
     oldTimeStamp = null;
     window.requestAnimationFrame(gameLoop);
 }
@@ -180,6 +177,9 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
             bFire.wasPressed = bFire.isPressed;
             bFire.isPressed = false;
             updateClientPlayerFireState(false);
+        } else if (event.key === "Escape") {
+            let mvt = { text:"EXIT GAME" };
+            serverComm.sendMessage(mvt);
         }
     });
 
@@ -222,6 +222,10 @@ function handleTouchStart(event) {
                 mvtBt.isPressed = true;
                 mvtBt.event = event.targetTouches[iEvt].identifier;
             }
+        }
+        if (localPlayer.left && localPlayer.right) {
+            let mvt = { text:"EXIT GAME" };
+            serverComm.sendMessage(mvt);
         }
     }
 }
@@ -318,6 +322,7 @@ function draw(secondsPassed, timeStamp){
             context.drawImage(imageCoeur, 10+10*i, 10, 10, 10);        
         }
     }
+
     //Demi coeur si besoin
     context.globalAlpha = 1;
     if (localPlayer.lives % 2 != 0) {
@@ -326,27 +331,21 @@ function draw(secondsPassed, timeStamp){
         context.drawImage(imageCoeur, imageCoeur.width/2+2, 0, imageCoeur.width/2+2, imageCoeur.height, 15+10*halfPlayerLives, 10, 5, 10);
         context.globalAlpha = 1;
     }
-
+    
+    //Score
     context.font = "12px Verdana";
     context.fillStyle = "black";
-    for (let i = 0; i < messages.length; i++) {
-        messages[i].draw(secondsPassed, 10, 40+i*12);
-    }
-    for (let i = 0; i < messages.length; i++) {
-        if (! messages[i].activated) {
-            messages.splice(i,1)
-        }
-    }
+    context.fillText(`- score : ${localPlayer.score}${localPlayer.bonus ? (localPlayer.bonus == Player.bonusInvisible ? " - invisibilité" : " - super canon") : ""}`, 65, 19);
 
-    //Enlever les explosions passées
-    for(var e=0;e<explosions.length;e++) {
-        let exp = explosions[e];
-        exp.update(secondsPassed);
-        if (exp.t>exp.size) {
-            explosions.splice(e,1);
-        }
-    }
+    //Messages
+    messages.forEach((m, i) => m.draw(secondsPassed, 15, 40+i*12));
+    messages = messages.filter(m => m.activated);
 
+    //Faire évoluer et ne garder que les explosions en cours
+    explosions = explosions.filter(explosion => { 
+        explosion.update(secondsPassed); 
+        return explosion.t <= explosion.size;
+    });
 }
 
 //Pré calcule la translation réelle à appliquer lors du dessin
@@ -436,17 +435,22 @@ function handleServerMessage_NEW_PLAYER(message) {
         if (localPlayer == null) { 
             //Le joueur local débute pour la 1ère fois
             localPlayer = p;
-            localPlayer.setOnPlayerEvent(onPlayerEvent);
-       } else  {
+            localPlayer.setOnPlayerEvent(onPlayerEvent); // on lui attribue un callback pour gérer ses évènements
+        } else  {
             //Le joueur local redébute son jeu suite à une déconnexion, on reprend l'objet initial
             localPlayer.updateFromJson(message);
             p = localPlayer;
-            context.setTransform(1, 0, 0, 1, 0, 0);        
         }
+        //Centrer le joueur
+        console.log("CENTRER LE JOUEUR");
+        resizeCanvas();
+        windowData.translateX = localPlayer.x - windowData.viewPortWidth / 2;
+        windowData.translateY = localPlayer.y - windowData.viewPortHeight / 2;
+        console.log(windowData);
     }
     gameObjects.set(p.id, p);
     if (localPlayer == null || localPlayer.status != PlayerStatus.IN_GAME) {
-        listerJoueurs(gameObjects);
+        gameDataRefreshed();
     } else {
         messages.push(new Message(`Arrivée du joueur ${p.name}`));
     }
@@ -476,7 +480,22 @@ function handleServerMessage_SET_GAME_DATA(message) {
     windowData.gameWidth = message.gameWidth;
     windowData.gameHeight = message.gameHeight;
     wrapCoord = new WrapCoord(windowData.gameWidth, windowData.gameHeight);
+    gameParam = new GameParam().updateFromJson(message.gameParam); 
+    gameDataRefreshed();
 }
+
+function handleServerMessage_EXIT_GAME(message) {
+    let obj = gameObjects.get(message.id);
+    if (obj != null && obj == localPlayer) { 
+        obj.updateFromJson(message);
+        // Sortie non liée à une explosion (ex : escape, fermeture de la salle, ...), 
+        // on ne bascule en mode fin du jeu que si on était dedans
+        if (mode == Modes.JEU) {
+            basculerEnModeFinDuJeu(true, ModesExitGame.EXIT_GAME);
+        }
+    }
+}
+
 function handleServerMessage_PLAYER_DIES(message) {
     let sizeExplosion = canvas.height/2;
     for (let n = -100; n < 100; n+=20) {
@@ -492,7 +511,7 @@ function handleServerMessage_PLAYER_DIES(message) {
         obj.isDestroyed = true;
         obj.status = message.status;
         if (localPlayer != null && localPlayer.status != PlayerStatus.IN_GAME) {
-            listerJoueurs(gameObjects);
+            gameDataRefreshed();
         }    
         if (obj == localPlayer) {
             messages.push(new Message(`Ton vaisseau a explosé ${message.victimeDe}`));
@@ -500,7 +519,7 @@ function handleServerMessage_PLAYER_DIES(message) {
             setTimeout(() => {
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 localPlayer.status = PlayerStatus.WAITING;
-                basculerEnModeExplose(true);
+                basculerEnModeFinDuJeu(true, ModesExitGame.EXPLOSE);
             }, 2000);
         } 
     }
@@ -534,7 +553,7 @@ function handleServerMessage_UPDATE_OBJECT(message) {
         }
     }
     if (localPlayer != null && localPlayer.status != PlayerStatus.IN_GAME) {
-        listerJoueurs(gameObjects);
+        gameDataRefreshed();
     }
 }
 
@@ -547,7 +566,8 @@ const functionHandelServerMessage = {
   'NEW EXPLOSION': handleServerMessage_NEW_EXPLOSION,
   'SET GAME DATA': handleServerMessage_SET_GAME_DATA,
   'UPDATE OBJECT': handleServerMessage_UPDATE_OBJECT,
-  'PLAYER DIES':  handleServerMessage_PLAYER_DIES
+  'PLAYER DIES':  handleServerMessage_PLAYER_DIES,
+  'EXIT GAME':  handleServerMessage_EXIT_GAME  
 }
 
 function handleServerMessage(message) {
