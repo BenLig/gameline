@@ -23,7 +23,7 @@ Le protocole de communication avec le client est :
    o afin que le client sache tous ceux qui sont connectés
 - le client doit ensuite envoyer le nom par "SET PLAYER NAME"
 - le serveur passe l'état du joueur à "WAITING" et envoie à tous le nom par "UPDATE OBJECT" 
-- le client doit envoyer "ENTER IN GAME" pour dire qu'il est veut démarrer, il efface tous ses
+- le client doit envoyer "ENTER IN GAME" pour dire qu'il veut démarrer, il efface tous ses
   objets du jeu sauf lui-même
 - à ce momemt le serveur envoie au client tous les objets en cours non desstroyed 
   puis à tous envoie le joueur à l'état "IN_GAME" de ce joueur
@@ -31,7 +31,8 @@ Le protocole de communication avec le client est :
 - si le client est déconnecté parce que le serveur fait un arrêt relance :
    - le client renvoie au serveur son ID en faisant un "SET ID" + l'ID et le nom du joueur
    - le serveur vérifie qu'il connait l'ID. 
-        -> Si non il envoie un DELETE PLAYER sur cet ID puis envoie un SET GAME DATA et SET PLAYER NAME
+        -> Si non il envoie un DELETE PLAYER sur cet ID puis appel les méthodes SET GAME DATA et SET PLAYER NAME
+           cet ID sera maintenant utilisé
    - le client positionne l'utilisateur sur la page d'accueil
    - le serveur insère ce joueur dans le jeu
 

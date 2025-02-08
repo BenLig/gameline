@@ -12,7 +12,7 @@ let gameObjects = new Map();
 //Appelé lorsque des données structurantes sont modifiées dans le jeu 
 // (paramétrage, changement de statut du player, ...)
 function gameDataRefreshed() {
-if (mode == Modes.ACCUEIL) {
+if (mode != Modes.JEU) {
         listerJoueurs();
         if (gameParam) {   
             document.getElementById("configParty").innerHTML = gameParam.toString();
@@ -37,10 +37,10 @@ function onClickUpdateConfig() {
     overlay.style.display = "none";
     document.getElementById("gameSettings").classList.remove("show");
 
-    let objJson = gameParam.toJson();
-    objJson.text = "SET GAME DATA";
+    let gameParamJson = gameParam.toJson();
     //Côté serveur, les paramètres de jeu sont dans l'attribut "gameParam"
-    serverComm.sendMessage({ gameParam:objJson });
+    let objJson = { gameParam:gameParamJson, text:"SET GAME DATA" };
+    serverComm.sendMessage(objJson);
     gameDataRefreshed();
 }
 

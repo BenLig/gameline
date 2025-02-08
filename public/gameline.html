@@ -111,20 +111,21 @@
             body.style.backgroundSize = "cover";       // Adapte l'image à la taille de l'écran
             body.style.backgroundRepeat = "no-repeat"; // Empêche la répétition
             body.style.backgroundPosition = "center";  // Centre l'image
-            document.getElementById("titre-formulaire").innerHTML = (theme == "EXIT GAME" ? "Partie terminée" : "Ton vaisseau a explosé !");                   
+            document.getElementById("titre-formulaire").innerHTML = (theme == ModesExitGame.EXIT_GAME ? "Partie terminée" : "Ton vaisseau a explosé !");                   
             document.getElementById("saisie-nom").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "block";
             document.getElementById("zone-entete-score").style.display = "";
-            const zoneDesScores = document.getElementById("zone-des-scores");
-            zoneDesScores.style.display = "block";
             document.getElementById("form-accueil").style.display="block";
             document.getElementById("enterInGameButton").focus();
-            let zoneDesScoresHtml = '<hr>' + scoreRowHtml("Cette partie", localPlayer.currentPartyStats) + '<hr>';
-
+            // Préparer la zone des scores
+            const zoneDesScores = document.getElementById("zone-des-scores");
+            zoneDesScores.style.display = "block";
+            let zoneDesScoresHtml = `<hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">
+                                        ${scoreRowHtml("Cette partie", localPlayer.currentPartyStats)} 
+                                     <hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">`;
             let players = [...gameObjects.values()].filter(obj => (obj.type == Player.type));
-            players.sort((a, b) => (b.bestPartiesStats?.score || 0) - (a.bestPartiesStats?.score || 0));
-            zoneDesScoresHtml += players.map(player => scoreRowHtml(player.name, player.totalPartiesStats, player.currentPartyStats)).join(''); 
-
+            players.sort((a, b) => (b.bestPartyStats?.score || 0) - (a.bestPartyStats?.score || 0));
+            zoneDesScoresHtml += players.map(player => scoreRowHtml(player.name + (player == localPlayer ?  " (toi)" : ""), player.bestPartyStats)).join(''); 
             zoneDesScores.innerHTML = zoneDesScoresHtml;
             exitFullscreen();
         } else {
@@ -148,9 +149,10 @@
                 const player = obj;
                 let playerName = player.name;
                 if (! playerName) playerName = "nouveau joueur";
-                const svg = '<svg width="16" height="16">'
-                        + `     <rect width="16" height="16" style="fill: ${player.color};"  stroke="black" stroke-width="2" />`
-                        +  '</svg>';
+                if (player == localPlayer) playerName += " (toi)";
+                const svg = `<svg width="16" height="16">
+                                <rect width="16" height="16" style="fill: ${player.color};"  stroke="black" stroke-width="2" />
+                             </svg>`;
 
                 textHtml += `<li><div>${svg} ${playerName} <i>${player.status}</div></i></li>`;
             }
@@ -181,8 +183,7 @@
     
     function onClickEntrerDansLeJeu() {
         if (controleSiEstDansLaSalle()) {
-            enterInGame();
-            basculerEnModeCanvas(true);               
+            playerWantsToEnterInGame();
         }
     }
 
@@ -198,36 +199,29 @@
         }
     }
 
-    function scoreRowHtml(playerName, stats1, stats2) {
-        if (! playerName) return "";
-        let score = Stats.getScore(stats1, stats2); 
-        let nbKilled = stats1.nbKilled + (stats2?.nbKilled || 0);
-        let nbAlienKilled = stats1.nbAlienKilled + (stats2?.nbAlienKilled || 0);
-        let nbShootOk = stats1.nbShootOk + (stats2?.nbShootOk || 0);
-        let playingTimeInMS = stats1.playingTimeInMS + (stats2?.playingTimeInMS || 0); 
-        const html = `
-            <div class="row">
-                <div class="col-2">        
-                    ${playerName}
+    function scoreRowHtml(playerName, stats) {
+        return (!playerName ? '' : 
+                `<div class="row">
+                    <div class="col-2">        
+                        ${playerName}
+                        </div>
+                    <div class="col-2" style="text-align:right">        
+                        ${stats.score.toLocaleString('fr-FR')}
+                    </div>                
+                    <div class="col-2" style="text-align:right">        
+                        ${stats.nbKilled.toLocaleString('fr-FR')}
+                    </div>      
+                    <div class="col-2" style="text-align:right">        
+                        ${stats.nbAlienKilled.toLocaleString('fr-FR')}
+                    </div>                
+                    <div class="col-2" style="text-align:right">        
+                        ${stats.nbShootOk.toLocaleString('fr-FR')}
                     </div>
-                <div class="col-2">        
-                    ${score}
-                </div>                
-                <div class="col-2">        
-                    ${nbKilled}
-                </div>      
-                <div class="col-2">        
-                    ${nbAlienKilled}
-                </div>                
-                <div class="col-2">        
-                    ${nbShootOk}
-                </div>
-                <div class="col-2">
-                    ${Math.floor((playingTimeInMS/1000)/60)}m
-                    ${Math.floor((playingTimeInMS/1000) % 60)}s
-                </div>
-            </div>`;
-        return html;
+                    <div class="col-2" style="text-align:right">
+                        ${Math.floor((stats.playingTimeInMS/1000)/60)}m
+                        ${Math.floor((stats.playingTimeInMS/1000) % 60)}s
+                    </div>
+                </div>`);
     }
 </script>
 
@@ -284,25 +278,25 @@
                 </div>
 
                 <div id="zone-titre-score" style="display:none">
-                    <h5>Scores</h5>
+                    <h5>Meilleurs scores</h5>
                  </div>
                  <div id="zone-entete-score" class="row" style="display:none">
                     <div class="col-2">        
                         <strong></strong>
                     </div>
-                    <div class="col-2">        
-                        <strong>Points</strong> 
+                    <div class="col-2" style="text-align:center">        
+                        <strong>Score</strong> 
                     </div>
-                    <div class="col-2">        
+                    <div class="col-2" style="text-align:center">        
                         <strong>Vaisseaux explosés</strong>
                     </div>    
-                    <div class="col-2">        
-                        <strong>Alien explosés</strong>
+                    <div class="col-2" style="text-align:center">        
+                        <strong>Aliens explosés</strong>
                     </div>                    
-                    <div class="col-2">        
+                    <div class="col-2" style="text-align:center">        
                         <strong>Touchés</strong> 
                     </div>
-                    <div class="col-2">        
+                    <div class="col-2" style="text-align:center">        
                         <strong>Durée</strong> 
                     </div>
                  </div>
@@ -325,7 +319,7 @@
                     </div>                
                  </div>
                 <p></p>
-                <h5 id="matiere-0">Liste des joueurs connectés</h5>
+                <h5 id="matiere-0">Joueurs connectés</h5>
                 <div class="row">
                 </div>
                 <div class="row">

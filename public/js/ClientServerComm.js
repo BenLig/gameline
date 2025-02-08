@@ -55,7 +55,7 @@ class ServerComm {
         };
 
         this.ws.onmessage = (webSocketMessage) => {
-            console.log('Message reçu:', webSocketMessage.data);
+            //console.log('Message reçu:', webSocketMessage.data);
             const messageBody = JSON.parse(webSocketMessage.data);
             if (this.id == null) {
                 //Le premier message reçu du serveur doit être l'ID attribué au client

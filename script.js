@@ -38,7 +38,7 @@ function uuidv4() {
 function handleNewConnection(wsConnection) {
     console.log("New connection");      
     wsConnection.on('message', (messageAsString) => {
-        //console.log("Server - onMessage : " + messageAsString);
+        console.log("Server - onMessage : " + messageAsString);
         const message = JSON.parse(messageAsString);
         let client = wsClients.get(wsConnection);
         if (!client) { // client inconnu il faut l'initier à partir du protocole

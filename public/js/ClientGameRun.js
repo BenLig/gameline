@@ -77,12 +77,25 @@ function setPlayerName(playerName) {
     serverComm.setReconnectionData({id:localPlayer.id, name:localPlayer.name });
 }
 
-function enterInGame() {
+//Appelé quand le joueur souhaite rentrer dans le jeu
+function playerWantsToEnterInGame() {
+    serverComm.sendMessage({ text:"ENTER IN GAME" });
+}
+
+//Appelé qunand le serveur fait rentrer le joueur dans le jeu
+//Déclenche l'affichage du jeu
+function handleServerMessage_ENTER_IN_GAME(message) {
     //Réinitialise les objets du jeu
     gameObjects.clear();
-    serverComm.sendMessage({ text:"ENTER IN GAME" });
+    localPlayer.updateFromJson(message);
+    gameObjects.set(message.id, localPlayer);
+
     resizeCanvas();
+    windowData.translateX = localPlayer.x - windowData.viewPortWidth / 2;
+    windowData.translateY = localPlayer.y - windowData.viewPortHeight / 2;
+    updateWrappedTranslation(); // méthode permettant d'intégrer la translation dans le dessin
     oldTimeStamp = null;
+    basculerEnModeCanvas(true);
     window.requestAnimationFrame(gameLoop);
 }
 
@@ -106,8 +119,8 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
     canvas.width = 500;  // Largeur du canvas égale à la largeur de l'écran
     canvas.height = 500;  // Hauteur du canvas égale à la hauteur de l'écran
  
-    for (var i = 0;i<100;i++) {
-        var angle = Math.random()*Math.PI*2;
+    for (var i = 0; i < 100; i++) {
+        var angle = Math.random() * Math.PI * 2;
         var length = Math.random()*(canvas.width/2) + 5;
         var myx=(canvas.width/2)+Math.sin(angle)*length;
         var myy=(canvas.height/2)-Math.cos(angle)*length;
@@ -118,12 +131,12 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
     explode.src = canvas.toDataURL("image/png");
     context.clearRect(0, 0, canvas.width, canvas.height);
 
-    for (var i = 0;i<400;i++) {
-        var angle = Math.random()*Math.PI*2;
-        var length = Math.random()*(canvas.width/2);
-        length = length - length/6;
-        var myx=(canvas.width/2)+Math.sin(angle)*length;
-        var myy=(canvas.height/2)-Math.cos(angle)*length;
+    for (var i = 0;i < 400; i++) {
+        var angle = Math.random() * Math.PI * 2;
+        var length = Math.random() * (canvas.width / 2);
+        length = length - length / 6;
+        var myx= (canvas.width/2) + Math.sin(angle) * length;
+        var myy= (canvas.height/2) - Math.cos(angle) * length;
         drawArrow(context,myx,myy,myx+length/6*Math.sin(angle),myy-length/6*Math.cos(angle),length/(30+Math.random()*20),length/(30+Math.random()*20),
         Math.random() > 0.5 ? '#c039ff' : '#ff39ff');
     }
@@ -335,7 +348,7 @@ function draw(secondsPassed, timeStamp){
     //Score
     context.font = "12px Verdana";
     context.fillStyle = "black";
-    context.fillText(`- score : ${localPlayer.score}${localPlayer.bonus ? (localPlayer.bonus == Player.bonusInvisible ? " - invisibilité" : " - super canon") : ""}`, 65, 19);
+    context.fillText(`- score : ${localPlayer.score}${localPlayer.bonus ? (localPlayer.bonus == Player.TypeBonus.INVISIBLE ? " - invisibilité" : " - super canon") : ""}`, 65, 19);
 
     //Messages
     messages.forEach((m, i) => m.draw(secondsPassed, 15, 40+i*12));
@@ -442,11 +455,10 @@ function handleServerMessage_NEW_PLAYER(message) {
             p = localPlayer;
         }
         //Centrer le joueur
-        console.log("CENTRER LE JOUEUR");
         resizeCanvas();
         windowData.translateX = localPlayer.x - windowData.viewPortWidth / 2;
         windowData.translateY = localPlayer.y - windowData.viewPortHeight / 2;
-        console.log(windowData);
+        updateWrappedTranslation();
     }
     gameObjects.set(p.id, p);
     if (localPlayer == null || localPlayer.status != PlayerStatus.IN_GAME) {
@@ -567,6 +579,7 @@ const functionHandelServerMessage = {
   'SET GAME DATA': handleServerMessage_SET_GAME_DATA,
   'UPDATE OBJECT': handleServerMessage_UPDATE_OBJECT,
   'PLAYER DIES':  handleServerMessage_PLAYER_DIES,
+  'ENTER IN GAME' : handleServerMessage_ENTER_IN_GAME,
   'EXIT GAME':  handleServerMessage_EXIT_GAME  
 }
 

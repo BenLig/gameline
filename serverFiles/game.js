@@ -194,12 +194,13 @@ class GameServer {
         //Communiquer les nouveaux paramètres
         this.gameData.text = 'SET GAME DATA';
         this.broadCast(JSON.stringify(this.gameData), GameServer.broadCastTo.ALL_PLAYERS);
+        console.log("SET GAME DATA : " + this.gameData.gameParam.accessRoomInGame);
     }
 
     onEndOfBonus(playerServer) {
         let jsonObj = playerServer.toJson();
         jsonObj.text = 'UPDATE OBJECT';
-        if (playerServer.bonus == PlayerServer.bonusInvisible) {
+        if (playerServer.bonus == PlayerServer.TypeBonus.INVISIBLE) {
             jsonObj.message = `${playerServer.name} redevient visible`;
         } else {
             jsonObj.message = `${playerServer.name} perd son super canon`;
@@ -229,10 +230,7 @@ class GameServer {
         this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
     }
 
-    //Appelé quand le client démarre une partie
-    onPlayer_ENTER_IN_GAME(id, wsConnection) {
-        console.log("onPlayerInGame " + id);
-
+    addPlayerIntoTheGame(id, wsConnection) {
         //On récupère le joueur qu'on réinitialise (il a déjà pu faire une partie)
         let playerServer = this.gamePlayers.get(id);
 
@@ -241,22 +239,49 @@ class GameServer {
         const r = (Math.random()*360) * Math.PI/360;
         playerServer.reInit(place.x, place.y, r, PlayerStatus.IN_GAME);
         
+        //Informer le joueur qu'il peut rentrer
+        let jsonObj = playerServer.toJson();
+        jsonObj.text = 'ENTER IN GAME';
+        wsConnection.send(JSON.stringify(jsonObj));                    
+
         //On lui transmet tous les objets, sauf ceux détruits à moins que ça ne soit un joueur
-        //comme ça il a toujours la liste des joueurs à jour 
-        //on lui envoie lui-même aussi
+        //comme ça il a toujours la liste des joueurs à jour. 
+        // ... sauf lui-même qu'on transmet via une ENTER IN GAME dédié
         this.gameObjects.forEach(obj => {
-            if ((!obj.isDestroyed || obj.type == PlayerServer.type)) { 
+            if ((obj != playerServer) && (!obj.isDestroyed || obj.type == PlayerServer.type)) { 
                 let jsonObj = obj.toJson();
                 jsonObj.text = 'NEW ' + obj.type.toUpperCase();
                 wsConnection.send(JSON.stringify(jsonObj));                    
             }
         }); 
 
-        //Informer tout le monde de ce nouveau joueur (dont lui-même)
-        let jsonObj = playerServer.toJson();
         jsonObj.text = 'UPDATE OBJECT';
         jsonObj.message = `${playerServer.name} entre dans le jeu`;
         this.broadCast(JSON.stringify(jsonObj), GameServer.broadCastTo.ALL_PLAYERS);
+    }
+
+    //Appelé quand le client veut démarrer son jeu 
+    onPlayer_ENTER_IN_GAME(id, wsConnection) {
+        //Si la salle est occupée et qu'on est en mode salle fermée, on ne donne pas suite
+        if (this.gameData.gameParam.accessRoomInGame == GameParam.AccessRoomInGame.ROOM_CLOSED) {
+            let playersInGame = false;
+            this.gamePlayers.forEach(player => {
+                playersInGame = playersInGame || (player.status == PlayerStatus.IN_GAME); 
+            });
+            if (playersInGame) {
+                return;
+            } 
+            console.log("prévenir tt le monde !");
+            // Pour tous les joueurs en attente, les faire rentrer
+            this.gamePlayers.forEach((player, id) => {
+                if (player.status == PlayerStatus.WAITING) {
+                    this.addPlayerIntoTheGame(id, player.wsConnection);
+                } 
+            });
+        } else {
+            // Faire rentrer ce joueur
+            this.addPlayerIntoTheGame(id, wsConnection);
+        }
     }
 
     onPlayer_LEFT(id, wsConnection, jsonMessage) {
@@ -284,7 +309,7 @@ class GameServer {
 
     onPlayer_FIRE(id) {
         const player = this.gamePlayers.get(id);
-        let bonusBullet = (player.bonus == PlayerServer.bonusBullet);
+        let bonusBullet = (player.bonus == PlayerServer.TypeBonus.SUPER_CANON);
         if (player.nbBulletAlive <= player.maxBullets) {
             let nbBullet = (bonusBullet ? 3 : 1);
             for (let i = 0; i < nbBullet; i++) {
@@ -412,7 +437,7 @@ class GameServer {
                             this.exitPlayerParty(playerCollided);
                             if (bullet && bullet.player.type == PlayerServer.type && bullet.player != playerCollided) {
                                 bullet.player.currentPartyStats.incNbKilled();
-                                messageDeScore = `Score de ${bullet.player.name} : ${Stats.getScore(bullet.player.currentPartyStats, bullet.player.totalPartiesStats)}`;
+                                messageDeScore = `Score de ${bullet.player.name} : ${bullet.player.currentPartyStats.score}`;
                             }
                             let jsonPlayerDies = {
                                 text : 'PLAYER DIES', id:playerCollided.id, victimeDe:victimeDe, name:playerCollided.name, 
@@ -436,13 +461,13 @@ class GameServer {
                                     if (bullet.player.lives < PlayerServer.defaultLives) {
                                         bullet.player.lives++;
                                         messageDeCollision += ` et a gagné une vie`;
-                                    } else if (Math.random() * 10 < 2) {
+                                    } else if (Math.random() * 10 < 2 && !bullet.player.bonus) {
                                         if (Math.random() * 2 < 1) {
                                             messageDeCollision += ` et devient invisible`;
-                                            bullet.player.bonus = PlayerServer.bonusInvisible;
+                                            bullet.player.bonus = PlayerServer.TypeBonus.INVISIBLE;
                                         } else {
                                             messageDeCollision += ` et a un super canon`;
-                                            bullet.player.bonus = PlayerServer.bonusBullet;
+                                            bullet.player.bonus = PlayerServer.TypeBonus.SUPER_CANON;
                                         }
                                         let objJson = bullet.player.toJson();
                                         objJson.text = 'UPDATE OBJECT';
@@ -475,7 +500,7 @@ class GameServer {
                                     messageDeCollision = `${bullet.player.name} a détruit un alien`;
                                     alien.setDestroyed(true);
                                     bullet.player.currentPartyStats.incNbAlienKilled();
-                                    messageDeScore = `Score de ${bullet.player.name} : ${Stats.getScore(bullet.player.currentPartyStats, bullet.player.totalPartiesStats)}`;
+                                    messageDeScore = `Score de ${bullet.player.name} : ${bullet.player.currentPartyStats.score}`;
                                 } else {
                                     messageDeCollision = `${bullet.player.name} touche un alien`;
                                 }

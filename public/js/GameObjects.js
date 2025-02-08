@@ -207,8 +207,8 @@ class Bullet extends GameObject {
 
 class Stats {
 
-    static getScore(o1, o2) {
-        return o1.nbKilled * 20 + o1.nbAlienKilled * 10 + o1.nbShootOk + (o2 ? Stats.getScore(o2) : 0);
+    static getScore(o) {
+        return o.nbKilled * 20 + o.nbAlienKilled * 10 + o.nbShootOk;
     }
 
     constructor() {
@@ -241,16 +241,6 @@ class Stats {
         this.score = Stats.getScore(this);
     }
 
-    //Ajoute les statistiques. 
-    //Le tempsde jeu se cumule avec celui passé en paramètre
-    add(paramStats) {
-        this.nbGame += paramStats.nbGame;
-        this.nbShootOk += paramStats.nbShootOk;
-        this.nbKilled += paramStats.nbKilled;
-        this.nbAlienKilled += paramStats.nbAlienKilled;      
-        this.playingTimeInMS += (paramStats.endTimestamp ? paramStats.endTimestamp - paramStats.startTimestamp : 0);
-    }
-
     stop() {
         this.endTimestamp = new Date().getTime();
         this.playingTimeInMS = (this.endTimestamp - this.startTimestamp);
@@ -258,12 +248,12 @@ class Stats {
     }
 
     toJson() {
-        return { nbGame:this.nbGame, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
+        return { score:this.score, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
                  playingTimeInMS:this.playingTimeInMS } ;
     }
 
     toJsonWithUpdatedPlayingTime() {
-        return { nbGame:this.nbGame, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
+        return { score:this.score, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
                  playingTimeInMS:(this.endTimestamp ? this.endTimestamp - this.startTimestamp : 0) } ;
     }
 
@@ -290,11 +280,14 @@ class Player extends GameObject {
     static halfDefaultLives = Player.defaultLives/2; 
     static type = "Player";
     static minElapsedTimeForAccelerate = 0.15;
-    static maxElapsedTimeForAccelerate = 1.5;
-    static bonusInvisible = 1;
-    static bonusBullet = 2;
-    
-    
+    static maxElapsedTimeForAccelerate = 1.5; 
+
+    static TypeBonus = {
+        AUCUN:0,
+        INVISIBLE:1,
+        SUPER_CANON:2
+    }
+
     constructor (id, x, y, r, col, status) {
         super(Player.type, id, x, y, Math.cos(r), Math.sin(r), 
                 Player.defaultWidth, Player.defaultHeight, Player.defaultSpeed, 5000);        
@@ -310,17 +303,12 @@ class Player extends GameObject {
         this.status = status;
         this.name = "";
         this.elapsedForAccelerate = 0;
-        this.totalPartiesStats = new Stats();
         this.currentPartyStats = new Stats();
         this.bestPartyStats = new Stats();
-        this.bonus = 0;
+        this.bonus = Player.TypeBonus.AUCUN;
         this.score = 0;
     }
 
-    getScore() {
-        return Stats.getScore(this.currentPartyStats, this.totalPartiesStats);
-    }
-    
     setAngle(angle) {
         this.r = angle;
         this.vy = Math.sin(this.r);
@@ -344,7 +332,6 @@ class Player extends GameObject {
 
     toJsonWithUpdatedStats() {
         let json = this.toJson();
-        json.totalPartiesStats = this.totalPartiesStats.toJson();
         json.currentPartyStats = this.currentPartyStats.toJsonWithUpdatedPlayingTime();
         json.bestPartyStats = this.bestPartyStats.toJson();
         return json;
@@ -416,7 +403,7 @@ class PlayerServer extends Player {
             if (this.timeBonus > this.timeMaxBonus) {
                 this.timeBonus = 0;
                 this.onEndOfBonus(this);
-                this.bonus = 0;
+                this.bonus = Player.TypeBonus.AUCUN;
             } 
         }
     }
@@ -431,16 +418,14 @@ class PlayerServer extends Player {
         this.setAngle(angle);
         this.status = status;
         this.collision.setColliding(false);
-        this.totalPartiesStats.add(this.currentPartyStats);
         this.currentPartyStats = new Stats();
-        this.currentPartyStats.nbGame = 1;
-        this.bonus = false;
+        this.bonus = Player.TypeBonus.AUCUN;
         this.timeBonus = 0; 
     }
 
     endParty() {
         this.currentPartyStats.stop();
-        if (! this.bestPartyStats || this.bestPartyStats.score < this.currentPartyStats.score) {
+        if (!this.bestPartyStats || this.bestPartyStats.score < this.currentPartyStats.score) {
             this.bestPartyStats = this.currentPartyStats;
         }
     }
@@ -509,7 +494,7 @@ class PlayerClient extends Player {
         let drawX2 = this.x2 + wrap.x;
         let drawY2 = this.y2 + wrap.y;
 
-        if (this.isLocalPlayer || !this.bonus == Player.bonusInvisible) {
+        if (this.isLocalPlayer || !this.bonus == Player.TypeBonus.INVISIBLE) {
 
             this.context.beginPath();
             this.context.lineWidth = 3; 
@@ -652,7 +637,6 @@ class Alien extends GameObject {
         this.nbBranches = nbBranches;
         this.angleStep = (2 * Math.PI) / this.nbBranches;
         this.name = "Alien";
-        this.totalPartiesStats = new Stats();
         this.currentPartyStats = new Stats();
         this.timeToFire = (timeToFire == null ? 0 : timeToFire);
         if (typeof getNegativeColor != 'undefined') {
