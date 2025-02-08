@@ -209,6 +209,8 @@ class GameServer {
     }
 
     // A appeler lorsque le joueur quitte le jeu de lui-même ou parce qu'il a explosé
+    // met à jour son état et transmet au client les score
+    // attention : il faut transmettre aux autres joueurs le nouvel état
     exitPlayerParty(player) {
         player.status = PlayerStatus.WAITING;
         player.setDestroyed();                           
@@ -271,7 +273,6 @@ class GameServer {
             if (playersInGame) {
                 return;
             } 
-            console.log("prévenir tt le monde !");
             // Pour tous les joueurs en attente, les faire rentrer
             this.gamePlayers.forEach((player, id) => {
                 if (player.status == PlayerStatus.WAITING) {

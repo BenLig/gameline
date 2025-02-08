@@ -500,6 +500,7 @@ function handleServerMessage_EXIT_GAME(message) {
     let obj = gameObjects.get(message.id);
     if (obj != null && obj == localPlayer) { 
         obj.updateFromJson(message);
+        gameDataRefreshed();
         // Sortie non liée à une explosion (ex : escape, fermeture de la salle, ...), 
         // on ne bascule en mode fin du jeu que si on était dedans
         if (mode == Modes.JEU) {
