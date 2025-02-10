@@ -2,6 +2,7 @@ class GameParam {
 
     static LabelsEndOfParty = {
         NONE:"jamais",
+        LAST_PLAYER: "au dernier survivant",
         _2MIN:"après 2 minutes",
         _5MIN:"après 5 minutes",
         _1000PTS:"à 1000 points atteints",
@@ -10,6 +11,7 @@ class GameParam {
     
     static EndOfParty = {
         NONE:"NONE",
+        LAST_PLAYER: "LAST_PLAYER",
         _2MIN:"_2MIN",
         _5MIN:"_5MIN",
         _1000PTS:"_1000PTS",
@@ -55,9 +57,40 @@ class GameParam {
     }
 
     updateFromJson(json) {
-        Object.assign(this, json);
+        this.endOfParty = json.endOfParty;
+        this.accessRoomInGame = json.accessRoomInGame;
+        this.computeScore=json.computeScore;
         return this;
     }
+
+    
+    isPartyTimeLimited() {
+        return (this.endOfParty == GameParam.EndOfParty._2MIN || this.endOfParty == GameParam.EndOfParty._5MIN);
+    }
+    
+    isPartyScoreLimited() {
+        return (this.endOfParty == GameParam.EndOfParty._1000PTS || this.endOfParty == GameParam.EndOfParty._5000PTS);
+    }
+    
+    isPartyNbPlayerLimited() {
+        return (this.endOfParty == GameParam.EndOfParty.LAST_PLAYER);
+    }
+
+    isPartyFinishedByNbPlayerInGame(numPlayerInGame) {
+        return (this.endOfParty == GameParam.EndOfParty.LAST_PLAYER && numPlayerInGame == 1);
+        //numPlayerInGame == 0
+    }
+    
+    isPartyFinishedByTime(timeMs) {
+        return (this.endOfParty == GameParam.EndOfParty._2MIN && timeMs > 2*60*1000)
+            || (this.endOfParty == GameParam.EndOfParty._5MIN && timeMs > 5*60*1000);
+    }
+
+    isPartyFinishedByScore(score) {
+        return (this.endOfParty == GameParam.EndOfParty._1000PTS && score >= 1000) 
+            || (this.endOfParty == GameParam.EndOfParty._5000PTS && score >= 5000);
+    }
+
 
 }
 

@@ -74,7 +74,7 @@ function updateButtonPosition() {
 function setPlayerName(playerName) {
     localPlayer.name = playerName;
     serverComm.sendMessage({ text:"SET PLAYER NAME", playerName:localPlayer.name });
-    serverComm.setReconnectionData({id:localPlayer.id, name:localPlayer.name });
+    serverComm.setReconnectionData({id:localPlayer.id, playerName:localPlayer.name });
 }
 
 //Appelé quand le joueur souhaite rentrer dans le jeu
@@ -348,7 +348,18 @@ function draw(secondsPassed, timeStamp){
     //Score
     context.font = "12px Verdana";
     context.fillStyle = "black";
-    context.fillText(`- score : ${localPlayer.score}${localPlayer.bonus ? (localPlayer.bonus == Player.TypeBonus.INVISIBLE ? " - invisibilité" : " - super canon") : ""}`, 65, 19);
+    let message1 = `- score : ${localPlayer.score}${localPlayer.bonus ? (localPlayer.bonus == Player.TypeBonus.INVISIBLE ? " - invisibilité" : " - super canon") : ""}`;
+    let message2 = '';
+    if (gameParam.endOfParty != GameParam.EndOfParty.NONE) {
+        if (gameParam.isPartyTimeLimited()) {
+            message2 = ` - ${Math.floor((localPlayer.currentPartyStats.playingTimeInMS/1000)/60)}m ${Math.floor((localPlayer.currentPartyStats.playingTimeInMS/1000) % 60)}s`;
+        } else if (gameParam.isPartyScoreLimited()) {
+            message2 = ` - score max : ${localPlayer.partyMaxScore}`;
+        } else {
+            message2 = ` - nb. joueurs : ${localPlayer.nbPlayers}`;
+        }
+    }
+    context.fillText(`${message1}${message2}` , 65, 19);
 
     //Messages
     messages.forEach((m, i) => m.draw(secondsPassed, 15, 40+i*12));
@@ -496,15 +507,19 @@ function handleServerMessage_SET_GAME_DATA(message) {
     gameDataRefreshed();
 }
 
+// Le serveur demande au joueur de sortir du jeu
+// soit à l'initiative du joueur soit pour une autre raison
 function handleServerMessage_EXIT_GAME(message) {
     let obj = gameObjects.get(message.id);
-    if (obj != null && obj == localPlayer) { 
+    if (obj) {
         obj.updateFromJson(message);
-        gameDataRefreshed();
-        // Sortie non liée à une explosion (ex : escape, fermeture de la salle, ...), 
-        // on ne bascule en mode fin du jeu que si on était dedans
-        if (mode == Modes.JEU) {
-            basculerEnModeFinDuJeu(true, ModesExitGame.EXIT_GAME);
+        if (mode != Modes.JEU) gameDataRefreshed();
+        if (obj == localPlayer) { 
+            // Sortie non liée à une explosion (ex : escape, fin de partie, fermeture de la salle, ...), 
+            // on ne bascule en mode fin du jeu que si on était en jeu dedans
+            if (mode == Modes.JEU) {
+                basculerEnModeFinDuJeu(true, obj.codeExitReason);
+            }
         }
     }
 }
@@ -532,7 +547,7 @@ function handleServerMessage_PLAYER_DIES(message) {
             setTimeout(() => {
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 localPlayer.status = PlayerStatus.WAITING;
-                basculerEnModeFinDuJeu(true, ModesExitGame.EXPLOSE);
+                basculerEnModeFinDuJeu(true, message.codeExitReason);
             }, 2000);
         } 
     }

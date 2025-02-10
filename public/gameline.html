@@ -9,7 +9,8 @@
     </script>
     <link href="/css/bootstrap.min.css" rel="stylesheet">
     <link href="/css/style.css" rel="stylesheet">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<!--    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> -->
+    <script src="/js/ProtocolHelper.js"></script>    
     <script src="/js/reconnecting-websocket.js"></script>
     <script src="/js/Drawing.js"></script>
     <script src="/js/Button.js"></script>
@@ -60,6 +61,7 @@
     function basculerEnModeCanvas(afficher) {
         const body = document.body;
         if (afficher) {
+            goFullscreen();
             desactiverLeModeActuel();
             mode = Modes.JEU;
             canvas.style.display="block";
@@ -101,7 +103,7 @@
         }
     }
     
-    function basculerEnModeFinDuJeu(afficher, theme) {
+    function basculerEnModeFinDuJeu(afficher, codeExitReason) {
         const body = document.body;
         if (afficher) {
             desactiverLeModeActuel();
@@ -111,22 +113,20 @@
             body.style.backgroundSize = "cover";       // Adapte l'image à la taille de l'écran
             body.style.backgroundRepeat = "no-repeat"; // Empêche la répétition
             body.style.backgroundPosition = "center";  // Centre l'image
-            document.getElementById("titre-formulaire").innerHTML = (theme == ModesExitGame.EXIT_GAME ? "Partie terminée" : "Ton vaisseau a explosé !");                   
+            let titrePage = 
+                    (codeExitReason ? ProtocolHelper.LabelsExitReasons[codeExitReason] : "Partie terminée"); 
+
+            document.getElementById("titre-formulaire").innerHTML = titrePage;                   
             document.getElementById("saisie-nom").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "block";
             document.getElementById("zone-entete-score").style.display = "";
             document.getElementById("form-accueil").style.display="block";
-            document.getElementById("enterInGameButton").focus();
+            //document.getElementById("enterInGameButton").focus();
             // Préparer la zone des scores
             const zoneDesScores = document.getElementById("zone-des-scores");
             zoneDesScores.style.display = "block";
-            let zoneDesScoresHtml = `<hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">
-                                        ${scoreRowHtml("Cette partie", localPlayer.currentPartyStats)} 
-                                     <hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">`;
-            let players = [...gameObjects.values()].filter(obj => (obj.type == Player.type));
-            players.sort((a, b) => (b.bestPartyStats?.score || 0) - (a.bestPartyStats?.score || 0));
-            zoneDesScoresHtml += players.map(player => scoreRowHtml(player.name + (player == localPlayer ?  " (toi)" : ""), player.bestPartyStats)).join(''); 
-            zoneDesScores.innerHTML = zoneDesScoresHtml;
+            listerJoueurs();
+            updateScoreIntoPage();
             exitFullscreen();
         } else {
             body.style.overflow="hidden"; /* Eviter les barres de défilement */
@@ -139,6 +139,16 @@
             document.getElementById("zone-entete-score").style.display = "none";
             document.getElementById("zone-des-scores").style.display = "none";
         }
+    }
+
+    function updateScoreIntoPage() {
+        let zoneDesScoresHtml = `<hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">
+                                        ${scoreRowHtml("Cette partie", localPlayer.currentPartyStats)} 
+                                     <hr style="border: none; height: 2px; background: linear-gradient(to right, red, orange, yellow, green, blue, purple);">`;
+        let players = [...gameObjects.values()].filter(obj => (obj.type == Player.type));
+        players.sort((a, b) => (b.bestPartyStats?.score || 0) - (a.bestPartyStats?.score || 0));
+        zoneDesScoresHtml += players.map(player => scoreRowHtml(player.name + (player == localPlayer ?  " (toi)" : ""), player.bestPartyStats)).join(''); 
+        document.getElementById("zone-des-scores").innerHTML = zoneDesScoresHtml;
     }
 
     function listerJoueurs() {
@@ -200,7 +210,8 @@
     }
 
     function scoreRowHtml(playerName, stats) {
-        return (!playerName ? '' : 
+        // si un joueur n'a encore jamais terminé de partie il n'a pas de meilleure partie
+        return (!playerName || !stats ? '' : 
                 `<div class="row">
                     <div class="col-2">        
                         ${playerName}
@@ -300,7 +311,7 @@
                         <strong>Durée</strong> 
                     </div>
                  </div>
-                 <div id="zone-des-scores">
+                 <div id="zone-des-scores" style="display: none">
                 </div>
                
                 <div id="titre-saisie-nom">

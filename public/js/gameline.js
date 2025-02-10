@@ -14,6 +14,7 @@ let gameObjects = new Map();
 function gameDataRefreshed() {
 if (mode != Modes.JEU) {
         listerJoueurs();
+        if (localPlayer != null) updateScoreIntoPage();
         if (gameParam) {   
             document.getElementById("configParty").innerHTML = gameParam.toString();
             document.getElementById("select-end-of-party").value = gameParam.endOfParty;

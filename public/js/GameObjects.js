@@ -208,7 +208,7 @@ class Bullet extends GameObject {
 class Stats {
 
     static getScore(o) {
-        return o.nbKilled * 20 + o.nbAlienKilled * 10 + o.nbShootOk;
+        return o.nbKilled * 50 + o.nbAlienKilled * 20 + o.nbShootOk * 2;
     }
 
     constructor() {
@@ -243,7 +243,7 @@ class Stats {
 
     stop() {
         this.endTimestamp = new Date().getTime();
-        this.playingTimeInMS = (this.endTimestamp - this.startTimestamp);
+        this.getUpdatedPlayingTimeInMs();
         this.score = Stats.getScore(this);
     }
 
@@ -252,9 +252,16 @@ class Stats {
                  playingTimeInMS:this.playingTimeInMS } ;
     }
 
+    getUpdatedPlayingTimeInMs() {
+        this.playingTimeInMS = (this.endTimestamp ? 
+            this.endTimestamp - this.startTimestamp 
+            : new Date().getTime() - this.startTimestamp);
+        return this.playingTimeInMS;
+    }
+
     toJsonWithUpdatedPlayingTime() {
         return { score:this.score, nbShootOk:this.nbShootOk, nbKilled:this.nbKilled, nbAlienKilled:this.nbAlienKilled,
-                 playingTimeInMS:(this.endTimestamp ? this.endTimestamp - this.startTimestamp : 0) } ;
+                 playingTimeInMS:this.getUpdatedPlayingTimeInMs() } ;
     }
 
     updateFromJson(json) {
@@ -304,9 +311,10 @@ class Player extends GameObject {
         this.name = "";
         this.elapsedForAccelerate = 0;
         this.currentPartyStats = new Stats();
-        this.bestPartyStats = new Stats();
+        this.bestPartyStats;
         this.bonus = Player.TypeBonus.AUCUN;
-        this.score = 0;
+        this.partyMaxScore = this.score = 0;
+        this.nbPlayers = 1;
     }
 
     setAngle(angle) {
@@ -327,13 +335,18 @@ class Player extends GameObject {
                  isColliding:this.collision.isColliding, name:this.name, speed:this.speed,
                  lastCollidingElapsed:this.collision.lastCollidingElapsed,
                  appearBottom:this.appearBottom, appearLeft:this.appearLeft, 
-                 appearRight:this.appearRight, appearTop:this.appearTop, bonus:this.bonus, score:this.currentPartyStats.score }
+                 appearRight:this.appearRight, appearTop:this.appearTop, bonus:this.bonus, 
+                 score:this.currentPartyStats.score,
+                 partyMaxScore:this.partyMaxScore,
+                 nbPlayers:this.nbPlayers
+        }
     }
 
     toJsonWithUpdatedStats() {
         let json = this.toJson();
-        json.currentPartyStats = this.currentPartyStats.toJsonWithUpdatedPlayingTime();
-        json.bestPartyStats = this.bestPartyStats.toJson();
+        json.currentPartyStats = this.currentPartyStats.toJson();
+        // si un joueur n'a encore jamais terminé de partie il n'a pas de meilleure partie
+        json.bestPartyStats = this.bestPartyStats?.toJson(); 
         return json;
     }
     

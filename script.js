@@ -86,7 +86,6 @@ function serveFile(res, filePath, contentType) {
             if (filePath.endsWith("gameline.html")) {
                 let fileContent = data.toString();
                 fileContent = fileContent.replaceAll("<SERVER_COMM_PORT>", port);
-                console.log(filePath);
                 res.end(fileContent);
             } else {
                 res.end(data);

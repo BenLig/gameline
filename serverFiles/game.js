@@ -1,4 +1,5 @@
 const GameParam = require('../public/js/GameParam.js');
+const ProtocolHelper = require('../public/js/ProtocolHelper.js');
 const  { Stats, WrapCoord, Alien, Collision, Bullet, PlayerStatus, PlayerServer, Wall, Stone } = require('./../public/js/GameObjects.js');
 
 class GameServer {
@@ -37,11 +38,11 @@ class GameServer {
         this.oldTimeStamp = null;
         this.refresh = 0;
 
-        for (let i = 0; i < 6; i++) {				
+        for (let i = 0; i < 2; i++) {				
             const stone = this.generateStone(false);
             this.gameObjects.push(stone);
         }
-        for (let i = 0; i < 3; i++) {				
+        for (let i = 0; i < 2; i++) {				
             const alien = this.generateAlien();
             this.gameObjects.push(alien);
         }
@@ -58,7 +59,7 @@ class GameServer {
         while (!trouve) {
             x = 50 + Math.random()*this.gameData.gameWidth - 25;
             y = 50 + Math.random()*this.gameData.gameHeight - 25;
-            let coord1 = { x1:x - 50, y1:y - 50, x2:x + width + 50, y2:y + height + 50};
+            let coord1 = { x1:x - 75, y1:y - 75, x2:x + width + 75, y2:y + height + 750};
             
             trouve = !this.gameObjects.some((obj) => {
                 let coord2 = obj.getCoordinatesForCollisionDetection();
@@ -144,7 +145,8 @@ class GameServer {
     }
 
     onReconnectedPlayer(id, wsConnection, message) {
-        console.log("SET ID : " + id);
+        //console.log("SET ID : ");
+        //console.log(message);        
         this.gamePlayers.forEach((playerServer, id) => {
             console.log(id + " => " + playerServer.id + " = " + playerServer.name);
         });
@@ -167,7 +169,7 @@ class GameServer {
         } 
     }
 
-    //Appelé quand le client donne son nom
+    // Appelé quand le client donne son nom
     onPlayer_SET_PLAYER_NAME(id, wsConnection, jsonMessage) {
         let playerServer = this.gamePlayers.get(id);
         playerServer.status = PlayerStatus.WAITING;
@@ -178,20 +180,30 @@ class GameServer {
         this.broadCast(JSON.stringify(jsonObj), GameServer.broadCastTo.ALL_PLAYERS);
     }
 
-    //Le joueur peut envoyer un paramétrage qui prend le dessus
-    //cela fait sortir tout le monde qui se met à niveau
-    onPlayer_SET_GAME_DATA(id, wsConnection, jsonMessage) {
-        Object.assign(this.gameData, jsonMessage);
+    // Permet de faire sortir tous les joueurs avec une raison propre à chacun
+    // funSetCodeExitReason optionnel : (playerServer) => code exit reason de ProtocolHelper
+    exitAllPlayers(funSetCodeExitReason) {
         //Faire sortir tout le monde
         this.gamePlayers.forEach(playerServer => {
             this.exitPlayerParty(playerServer);
+        });
+        this.gamePlayers.forEach(playerServer => {
             let objJson = playerServer.toJson();
             objJson.text = 'EXIT GAME';
             objJson.message = `${playerServer.name} quitte le jeu`;
+            objJson.codeExitReason = funSetCodeExitReason?.(playerServer);            
             this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
         });
+   }
 
-        //Communiquer les nouveaux paramètres
+    // Le joueur peut envoyer un paramétrage qui prend le dessus
+    // cela fait sortir tout le monde qui se met à niveau
+    onPlayer_SET_GAME_DATA(id, wsConnection, jsonMessage) {
+        this.gameData.gameParam.updateFromJson(jsonMessage.gameParam);
+        //Faire sortir tout le monde
+        this.exitAllPlayers(() => ProtocolHelper.ExitReasons.GAME_DATA_CHANGED);
+
+        // Communiquer les nouveaux paramètres
         this.gameData.text = 'SET GAME DATA';
         this.broadCast(JSON.stringify(this.gameData), GameServer.broadCastTo.ALL_PLAYERS);
         console.log("SET GAME DATA : " + this.gameData.gameParam.accessRoomInGame);
@@ -223,12 +235,14 @@ class GameServer {
         });
     }
 
+    //Le joueur demande à quitter le jeu
     onPlayer_EXIT_GAME(id, wsConection) {
         let playerServer = this.gamePlayers.get(id);
         this.exitPlayerParty(playerServer);
         let objJson = playerServer.toJson();
         objJson.text = 'EXIT GAME';
         objJson.message = `${playerServer.name} quitte le jeu`;
+        objJson.codeExitReason = ProtocolHelper.ExitReasons.USER_ESCAPE;
         this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
     }
 
@@ -353,9 +367,7 @@ class GameServer {
     onJsonMessage(id, wsConnection, jsonMessage) {
         let text = jsonMessage.text; 
         let fun = this.functionHandleonPlayerMessageEvent[text];
-        if (fun) {
-            fun(id, wsConnection, jsonMessage);
-        }
+        fun?.(id, wsConnection, jsonMessage);
     }
 
     detectACollision(o1x, o1y, o1x2, o1y2, o2x, o2y, o2x2, o2y2) {
@@ -442,7 +454,8 @@ class GameServer {
                             }
                             let jsonPlayerDies = {
                                 text : 'PLAYER DIES', id:playerCollided.id, victimeDe:victimeDe, name:playerCollided.name, 
-                                x:(coord1.x1+coord1.x2)/2, y:(coord1.y1+coord1.y2)/2, status:playerCollided.status 
+                                x:(coord1.x1+coord1.x2)/2, y:(coord1.y1+coord1.y2)/2, status:playerCollided.status, 
+                                codeExitReason:ProtocolHelper.ExitReasons.EXPLOSE 
                             }; 
                             this.broadCast(JSON.stringify(jsonPlayerDies), GameServer.broadCastTo.ALL_PLAYERS);
                         }
@@ -568,7 +581,50 @@ class GameServer {
         const timeStamp = new Date().getTime();
         const secondsPassed = (timeStamp - this.oldTimeStamp) / 1000;
         this.oldTimeStamp = timeStamp;
+
+        //Vérifier si on atteint une limite du jeu
+        let playersInGame = { cpt:0, lastPlayer:null };
+        let maxPlayersTime = { player:null, time:0 };
+        let maxScore = { player:null, score:0 };
         this.refresh++;
+        if (this.refresh > 20 && this.gameData.gameParam.endOfParty != GameParam.EndOfParty.NONE) {
+            //Combien de joueurs dans le jeu, quel score max, quel durée de jeu ?
+            this.gamePlayers.forEach(player => { 
+                if (player.status == PlayerStatus.IN_GAME) {
+                    playersInGame.cpt++;
+                    playersInGame.lastPlayer = player;
+                    let playerUpdatedPlayingTimeInMs = player.currentPartyStats.getUpdatedPlayingTimeInMs();
+                    if (playerUpdatedPlayingTimeInMs > maxPlayersTime.time) {
+                        maxPlayersTime = { player: player, time: playerUpdatedPlayingTimeInMs };
+                    }
+                    if (player.currentPartyStats.score > maxScore.score) {
+                        maxScore = { player: player, score: player.currentPartyStats.score };
+                    }                   
+                }
+            });
+            // On fait partir tout le monde si on atteint la limite 
+            if (this.gameData.gameParam.isPartyFinishedByNbPlayerInGame(playersInGame.cpt)) {
+                this.exitAllPlayers(p => 
+                    p == playersInGame.lastPlayer ? 
+                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                            : ProtocolHelper.ExitReasons.UNIQUE_PLAYER);
+            } else if (this.gameData.gameParam.isPartyFinishedByScore(maxScore.score)) {
+                this.exitAllPlayers(p => 
+                    p == maxScore.player ? 
+                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                            : ProtocolHelper.ExitReasons.SCORE_MAX);
+            } else if (this.gameData.gameParam.isPartyFinishedByTime(maxPlayersTime.time)) {
+                this.exitAllPlayers(p => 
+                    p == playersInGame.lastPlayer ? 
+                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                            : ProtocolHelper.ExitReasons.TIME_UP);
+            }
+
+            if (this.gameData.gameParam.accessRoomInGame == GameParam.AccessRoomInGame.ROOM_CLOSED) {
+                
+            }
+        }
+        
         this.gameObjects.forEach(obj => {
             if (!obj.isDestroyed) {
                 obj.update(secondsPassed, this.wrapCoord, timeStamp);
@@ -576,7 +632,9 @@ class GameServer {
                 if (obj.type == PlayerServer.type && (obj.left || obj.right || obj.fire 
                                                         || obj.appearBottom || obj.appearRight || obj.appearLeft || obj.appearTop 
                                                         || this.refresh > 20)) {
-                    let objJson = obj.toJson();
+                    if (maxScore.player) obj.partyMaxScore = maxScore.score;
+                    if (playersInGame.lastPlayer) obj.nbPlayers = playersInGame.cpt;
+                    let objJson = obj.toJsonWithUpdatedStats();
                     objJson.text = 'UPDATE OBJECT';
                     this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ALL_PLAYERS);
                     //Si le joueur venait de franchir un bord, on l'enlève, car s'il était à nouveau transmis
@@ -601,36 +659,39 @@ class GameServer {
                 }
             }
         });
-
+        
+        this.detectCollisions();
+        
         if (this.refresh > 20) {
             this.refresh = 0;
-        }
-
-        this.detectCollisions();
-
-        //Envisager une génération de pierre ou d'alien
-        if (Math.random() * 200 < 1) {
-            let nbStone = 0;
-            this.gameObjects.forEach(obj => {
-                if (!obj.isDestroyed) {
-                    if (obj.type == Stone.type) {
-                        nbStone++;
-                    }   
+            //Envisager une génération de pierre ou d'alien
+            if (Math.random() * 10 <= 1) {
+                let nbStone = 0;
+                let nbPlayerInGame = 0;
+                this.gameObjects.forEach(obj => {
+                    if (!obj.isDestroyed) {
+                        if (obj.type == Stone.type) {
+                            nbStone++;
+                        } else if (obj.type == PlayerServer.type && obj.status == PlayerStatus.IN_GAME) {
+                            nbPlayerInGame++;
+                        }
+                    }
+                });
+                if (nbStone < 12 && nbPlayerInGame > 0) {
+                    let obj;
+                    if (Math.random() * 10 < 5) {
+                        obj = this.generateAlien(true);
+                    } else {
+                        obj = this.generateStone(true);
+                    }
+                    let objJson = obj.toJson();
+                    objJson.text = 'NEW ' + obj.type.toUpperCase();
+                    this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ONLY_IN_GAME_PLAYERS);
+                    this.gameObjects.push(obj);
                 }
-            });
-            if (nbStone < 12) {
-                let obj;
-                if (Math.random() * 10 < 5) {
-                    obj = this.generateAlien(true);
-                } else {
-                    obj = this.generateStone(true);
-                }
-                let objJson = obj.toJson();
-                objJson.text = 'NEW ' + obj.type.toUpperCase();
-                this.broadCast(JSON.stringify(objJson), GameServer.broadCastTo.ONLY_IN_GAME_PLAYERS);
-                this.gameObjects.push(obj);
             }
         }
+        
     }
 }
 
