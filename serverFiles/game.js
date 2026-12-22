@@ -56,7 +56,7 @@ class GameServer {
         let trouve = false;
         let x, y;
 
-        while (!trouve) {
+        for (let attempt = 0; attempt < 30 && !trouve; attempt++) {
             x = 50 + Math.random()*this.gameData.gameWidth - 25;
             y = 50 + Math.random()*this.gameData.gameHeight - 25;
             let coord1 = { x1:x - 75, y1:y - 75, x2:x + width + 75, y2:y + height + 750};
@@ -65,6 +65,9 @@ class GameServer {
                 let coord2 = obj.getCoordinatesForCollisionDetection();
                 return !obj.isDestroyed && this.detectACollision(coord1.x1, coord1.y1, coord1.x2, coord1.y2, coord2.x1, coord2.y1, coord2.x2, coord2.y2);
             });
+        }
+        if (!trouve) {
+            console.warn("Aucune place libre trouvée après 30 recherches; utilisation de la dernière position testée");
         }
         return {x, y};
     }
@@ -587,7 +590,7 @@ class GameServer {
         let maxPlayersTime = { player:null, time:0 };
         let maxScore = { player:null, score:0 };
         this.refresh++;
-        if (this.refresh > 20 && this.gameData.gameParam.endOfParty != GameParam.EndOfParty.NONE) {
+        if (this.refresh > 20) {
             //Combien de joueurs dans le jeu, quel score max, quel durée de jeu ?
             this.gamePlayers.forEach(player => { 
                 if (player.status == PlayerStatus.IN_GAME) {
@@ -603,26 +606,25 @@ class GameServer {
                 }
             });
             // On fait partir tout le monde si on atteint la limite 
-            if (this.gameData.gameParam.isPartyFinishedByNbPlayerInGame(playersInGame.cpt)) {
-                this.exitAllPlayers(p => 
-                    p == playersInGame.lastPlayer ? 
-                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
-                            : ProtocolHelper.ExitReasons.UNIQUE_PLAYER);
-            } else if (this.gameData.gameParam.isPartyFinishedByScore(maxScore.score)) {
-                this.exitAllPlayers(p => 
-                    p == maxScore.player ? 
-                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
-                            : ProtocolHelper.ExitReasons.SCORE_MAX);
-            } else if (this.gameData.gameParam.isPartyFinishedByTime(maxPlayersTime.time)) {
-                this.exitAllPlayers(p => 
-                    p == playersInGame.lastPlayer ? 
-                                ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
-                            : ProtocolHelper.ExitReasons.TIME_UP);
-            }
-
-            if (this.gameData.gameParam.accessRoomInGame == GameParam.AccessRoomInGame.ROOM_CLOSED) {
-                
-            }
+            if (this.gameData.gameParam.endOfParty != GameParam.EndOfParty.NONE) {
+                if (this.gameData.gameParam.isPartyFinishedByNbPlayerInGame(playersInGame.cpt)) {
+                    this.exitAllPlayers(p => 
+                        p == playersInGame.lastPlayer ? 
+                                    ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                                : ProtocolHelper.ExitReasons.UNIQUE_PLAYER);
+                } else if (this.gameData.gameParam.isPartyFinishedByScore(maxScore.score)) {
+                    this.exitAllPlayers(p => 
+                        p == maxScore.player ? 
+                                    ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                                : ProtocolHelper.ExitReasons.SCORE_MAX);
+                } else if (this.gameData.gameParam.isPartyFinishedByTime(maxPlayersTime.time)) {
+                    this.exitAllPlayers(p => 
+                        p == playersInGame.lastPlayer ? 
+                                    ProtocolHelper.ExitReasons.YOU_ARE_WINNER 
+                                : ProtocolHelper.ExitReasons.TIME_UP);
+                }
+        }
+            // (this.gameData.gameParam.accessRoomInGame == GameParam.AccessRoomInGame.ROOM_CLOSED) {
         }
         
         this.gameObjects.forEach(obj => {
@@ -663,23 +665,21 @@ class GameServer {
         this.detectCollisions();
         
         if (this.refresh > 20) {
+            let nbPlayerInGame = playersInGame.cpt;
+            let nb30Seconds = Math.ceil(maxPlayersTime.time/30000);
             this.refresh = 0;
+            console.log(nb30Seconds + " / " + nbPlayerInGame);
             //Envisager une génération de pierre ou d'alien
-            if (Math.random() * 10 <= 1) {
+            if (Math.random() * 10 < nb30Seconds) {
                 let nbStone = 0;
-                let nbPlayerInGame = 0;
                 this.gameObjects.forEach(obj => {
-                    if (!obj.isDestroyed) {
-                        if (obj.type == Stone.type) {
-                            nbStone++;
-                        } else if (obj.type == PlayerServer.type && obj.status == PlayerStatus.IN_GAME) {
-                            nbPlayerInGame++;
-                        }
+                    if (!obj.isDestroyed && obj.type == Stone.type) {
+                        nbStone++;
                     }
                 });
-                if (nbStone < 12 && nbPlayerInGame > 0) {
+                if (nbStone < (4 + nb30Seconds*2) && nbPlayerInGame > 0) {
                     let obj;
-                    if (Math.random() * 10 < 5) {
+                    if (Math.random() * 10 < 4) {
                         obj = this.generateAlien(true);
                     } else {
                         obj = this.generateStone(true);

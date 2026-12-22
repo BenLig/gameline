@@ -64,24 +64,34 @@ width: 100%;
 height:50px;
 }
 
+
 .custom-collapse {
-    position: absolute;    /* Superposition */
-    top: -40px;             /* Position sous le bouton */
-    left: 0;
-    right: 0;
-    background: white;
-    border: 1px solid #ddd;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transform-origin: top;
-    transform: scaleY(0);  /* Plié par défaut */
-    transition: transform 1.5s ease, opacity 0.5s ease;
-    opacity: 0;            /* Invisible quand plié */
-    z-index: 100;
-    border-radius: 10px;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%); 
+        background: white;
+        padding: 20px;
+        width: 75%; /* Ajuste selon tes besoins */
+        max-height: 80vh; /* Empêche qu’elle dépasse la hauteur de l’écran */
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+        overflow-y: auto; /* Active le scroll interne si nécessaire */
+        border-radius: 8px;
+        z-index: 100;
+}
+
+/* Pour petits écrans (mobile) */
+@media (max-width: 768px) {
+    .custom-collapse {
+        width: 100%; /* Pleine largeur sur mobile */
+        height: 100vh; /* Pleine hauteur */
+        max-height: 100vh; /* Évite les débordements */
+        border-radius: 0; /* Supprime les arrondis pour un effet "plein écran" */
+    }
 }
 
 .custom-collapse.show {
-    transform: scaleY(1);  /* Déplié */
+    transform: translate(-50%, -50%);  /* Déplié */
     opacity: 1;            /* Visible */
 }
 

@@ -117,6 +117,7 @@
                     (codeExitReason ? ProtocolHelper.LabelsExitReasons[codeExitReason] : "Partie terminée"); 
 
             document.getElementById("titre-formulaire").innerHTML = titrePage;                   
+            document.getElementById("restart-prompt").style.display = waitingForDeathRestart ? "block" : "none";
             document.getElementById("saisie-nom").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "block";
             document.getElementById("zone-entete-score").style.display = "";
@@ -135,6 +136,7 @@
             body.style.backgroundRepeat = ""; // Empêche la répétition
             body.style.backgroundPosition = "";  // Centre l'image
             document.getElementById("form-accueil").style.display="none";
+            document.getElementById("restart-prompt").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "none";
             document.getElementById("zone-entete-score").style.display = "none";
             document.getElementById("zone-des-scores").style.display = "none";
@@ -248,15 +250,71 @@
         <div class="col-md-10 form-container">
             <div class="form-group">
                 <h2 id="titre-formulaire" class="text-center form-title"></h2>
+                <p id="restart-prompt" class="text-center" style="display:none">
+                    Appuie sur une touche ou touche l'écran pour recommencer.
+                </p>
 
-                <!-- PARAMETRAGE -->
+                <!-- MODALES -->
                 <div class="container mt-4 position-relative"> 
                     <div class="w-100 mb-3">       
                         <!-- Valorisé par la config actuelle -->
                         <span id="configParty"></span>
                         <!-- Bouton d'ouverture -->
-                        <a href ="#" id="toggleConfigureForm">(configurer la partie)</a>
+                        (<a href ="#" id="toggleConfigureForm">configurer la partie </a>
+                        ou <a href ="#" id="toggleHelp">besoin d'aide ?</a>)
                     </div>
+                    <div id="gameHelp" class="collapse custom-collapse rounded p-3">
+                        <button class="close-btn" id="closeHelpButton" aria-label="Fermer">✖</button>
+                        <h2 class="text-center form-title">Aide du jeu</h2>
+                        
+                        <div class="mb-3">
+                            Ton vaisseau est une petite flèche qui se déplace dans un univers hostile.
+                            Vas-tu survivre face aux roches tournoyantes et aux aliens étoilés qui envoient leurs missiles par pulsation ? 
+                            Les autres vaisseaux seront-ils tes alliés ou le combat sera-t-il sans pitié ? 
+                        </div>
+                        <div class="mb-3">
+                            Une chose est certaine : casser les petits rochers permet de libérer de l'énergie qui va regénérer tes points de vie.
+                            Ils peuvent même donner les pouvoirs de super canon ou d'invisibilité.
+                            Plus le temps passe, plus il y a de roches et d'aliens, il vaut mieux ne pas les laisser s'installer.
+                        </div>         
+
+                        <div class="row">
+                            <div class="col-2" style="text-align: center">        
+                                <strong>Touches sur PC</strong>
+                            </div>
+                            <div class="col-10" style="text-align:left">        
+                                Touches <strong>gauche</strong> / <strong>droite</strong> pour se déplacer, espace pour tirer.
+                                Touche <strong>haut</strong> pour changer de sens ou accélérer si appui long. 
+                                Touche <strong>escape</strong> pour quitter  
+                            </div>
+                        </div>
+                        <br>
+
+                        <div class="row">
+                            <div class="col-2" style="text-align: center">        
+                                <strong>Sur écran tactile</strong>
+                            </div>
+                            <div class="col-10" style="text-align:left">        
+                                <strong>Pads bleus</strong> en bas à gauche pour se déplacer.
+                                <strong>Pad rouge</strong> à droite pour tirer.
+                                Petit pad bleu à droite pour pour changer de sens ou accélérer si appui long. 
+                                Appuyer sur les deux pad de déplacement pour quitter.   
+                            </div>
+                        </div>
+                        <br>
+                        
+                        <div class="row">
+                            <div class="col-2" style="text-align: center">        
+                                <strong>Gameplay</strong>
+                            </div>
+                            <div class="col-10 style="text-align:left">        
+                                Le dernier mot de l'URL constitue une salle qui permet à plusieurs joueurs de jouer ensemble. 
+                                Chacun des joueurs d'une salle peut modifier la configuration de la salle afin d'avoir un mode de jeu particulier (limite dans le temps, ...)    
+                            </div>
+                        </div>
+                        <br>
+                    </div>
+
                     <!--  MODALE DE PARAMETRAGE         -->                    
                     <div id="gameSettings" class="collapse custom-collapse rounded p-3">
                         <h2 class="text-center form-title">Configurer la partie</h2>
@@ -280,11 +338,11 @@
                             <select id="select-compute-score" class="form-select" style="border: 1px solid gray; border-radius: 4px;">
                             </select>
                         </div>
-                        <center>
+                        <div style="text-align: center">
                             <button type="button" class="btn btn-primary" onclick="onClickUpdateConfig()">
                                 <span class="icon">️Valider le paramétrage et arrêter la partie en cours pour tous</span>
                             </button>
-                        </center>
+                        </div>
                     </div>
                 </div>
 
@@ -348,7 +406,7 @@
     <br>
 </div>
 
-<canvas id="canvas" style="display:block;">
+<canvas id="canvas" style="display:none">
     Your browser does not support the HTML5 canvas tag.
 </canvas>
 

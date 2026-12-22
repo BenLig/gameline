@@ -84,6 +84,25 @@ function initConfigPage() {
         overlay.style.display = "none";
         collapsibleContent.classList.remove("show");
     });
+
+    // JavaScript autonome pour le plié/déplié
+    const toggleHelpButton = document.getElementById("toggleHelp");
+    const collapsibleHelpContent = document.getElementById("gameHelp");
+    const closeHelpButton = document.getElementById("closeHelpButton");
+
+    // Bascule entre plié/déplié
+    toggleHelpButton.addEventListener("click", () => {
+        collapsibleHelpContent.classList.toggle("show");
+        overlay.style.display = "block";  // Affiche le voile
+    });
+
+    // Fermer uniquement le contenu avec la croix
+    closeHelpButton.addEventListener("click", () => {
+        overlay.style.display = "none";
+        collapsibleHelpContent.classList.remove("show");
+    });
+
+
 }
 
 function initGameline() {

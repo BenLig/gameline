@@ -105,3 +105,60 @@ function getNegativeColor(hexColor) {
 
   return negativeHex;
 }
+
+// Paramètres d'animation
+let drawExitGameOpacity = 0;          // Pour le fondu
+let drawExitGameFontSize = 20;        // Taille de départ (zoom progressif)
+let drawExitGameMessage = "";
+let glowIntensity = 0
+let drawingTimeInMS = 2000;
+let drawExitGameStart;
+const drawExitGameMaxFontSize = 80;   // Taille maximale du texte
+
+function drawExitGame(message, paramDrawingTimeInMS) {
+  drawExitGameOpacity = 0;          // Pour le fondu
+  drawExitGameFontSize = 20;        // Taille de départ (zoom progressif)
+  drawExitGameMessage = message;
+  glowIntensity = 0;
+  drawingTimeInMS = paramDrawingTimeInMS;
+  drawExitGameStart = null;
+  context.save();
+  requestAnimationFrame(animatedDrawExitGame);
+}
+
+function animatedDrawExitGame(timeStamp) {
+    if (! drawExitGameStart) {
+      drawExitGameStart = timeStamp;
+    }
+    //ctx.clearRect(0, 0, canvas.width, canvas.height); // Efface le canvas
+    // Style du texte
+    context.font = `${drawExitGameFontSize}px Arial`;
+    context.fillStyle = `rgba(0, 123, 255, ${drawExitGameOpacity})`; // Bleu avec transparence
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+
+    context.shadowColor = "#00BFFF";     // Couleur de la lueur (bleu clair)
+    context.shadowBlur = 1 + Math.sin(glowIntensity) * 5; // Pulsation de la lueur
+    context.lineWidth = 4;               // Épaisseur du contour
+
+    // Contour lumineux autour du texte
+    context.strokeStyle = "#FFFFFF";     // Couleur du contour blanc
+    context.strokeText(drawExitGameMessage, canvas.width / 2, canvas.height / 2);
+
+    // Affiche le texte au centre du canvas
+    context.fillStyle = "#007BFF";   
+    context.fillText(drawExitGameMessage, canvas.width / 2, canvas.height / 2);
+
+    // Animation : augmentation de l'opacité et de la taille
+    if (drawExitGameOpacity < 1) drawExitGameOpacity += 0.02;    // Augmente l'opacité (effet de fondu)
+    if (drawExitGameFontSize < drawExitGameMaxFontSize && context.measureText(drawExitGameMessage).width < canvas.width) {
+        drawExitGameFontSize += 2;  // Augmente la taille (zoom)
+    }
+    glowIntensity += 0.2;
+    // Continuer l'animation tant que le texte n'est pas totalement visible
+    if (timeStamp - drawExitGameStart < drawingTimeInMS) {
+        requestAnimationFrame(animatedDrawExitGame);
+    } else {
+        context.restore(); 
+    }
+}

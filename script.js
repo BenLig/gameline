@@ -38,7 +38,7 @@ function uuidv4() {
 function handleNewConnection(wsConnection) {
     console.log("New connection");      
     wsConnection.on('message', (messageAsString) => {
-        console.log("Server - onMessage : " + messageAsString);
+        //console.log("Server - onMessage : " + messageAsString);
         const message = JSON.parse(messageAsString);
         let client = wsClients.get(wsConnection);
         if (!client) { // client inconnu il faut l'initier à partir du protocole
@@ -169,7 +169,7 @@ for (const interfaceName in networkInterfaces) {
 }
 
 // Démarrer le serveur  
-const port = process.env.PORT || 30001;
+const port = process.env.PORT || 30002;
 host = process.env.IP || host;
 //const host = '127.0.0.1';
 server.listen(port, host, () => {
