@@ -4,6 +4,12 @@ let secondsPassed = 0;
 let oldTimeStamp = 0;
 let bLeft, bRight, bFire, mvtButtons;
 let explode, explodeBullets, explosions = [];
+// Affiche les aides des commandes pendant les dix premières secondes de jeu.
+let gameStartLabelsUntil = 0;
+// Après une mort, le joueur observe la partie jusqu'à son action pour voir les scores.
+let waitingForDeathAction = false;
+let deathExitReason;
+let deathActionAvailableAt = 0;
 var shake = new Shake();
 let messages = [];
 // Les coordonnées sont repositionnées si elles sortent de l'écran par la classe WrapCoord
@@ -86,6 +92,10 @@ function playerWantsToEnterInGame() {
 //Déclenche l'affichage du jeu
 function handleServerMessage_ENTER_IN_GAME(message) {
     //Réinitialise les objets du jeu
+    // Réaffiche les commandes au début de chaque entrée en jeu.
+    gameStartLabelsUntil = Date.now() + 10000;
+    waitingForDeathAction = false;
+    deathActionAvailableAt = 0;
     gameObjects.clear();
     localPlayer.updateFromJson(message);
     gameObjects.set(message.id, localPlayer);
@@ -149,6 +159,15 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
     //localPlayer = new Player(windowData, context, 250, 50, 0, '#1111FF', callBackPlayerOutOfBounds);
 
     document.addEventListener('keydown', function(event) {
+        if (waitingForDeathAction) {
+            // Une touche déjà maintenue à la mort ne doit pas valider le récapitulatif.
+            event.preventDefault();
+            if (event.repeat) return;
+            showDeathScoreSummary();
+            return;
+        }
+        if (mode != Modes.JEU) return;
+
         // Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
         if (event.key === "ArrowLeft") {
             bLeft.isPressed = true;
@@ -172,7 +191,15 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
             }
         }
     });
+    document.addEventListener('pointerdown', function() {
+        if (waitingForDeathAction) {
+            showDeathScoreSummary();
+        }
+    });
     document.addEventListener('keyup', function(event) {
+        if (waitingForDeathAction) return;
+        if (mode != Modes.JEU) return;
+
         // Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
         if (event.key === "ArrowLeft") {
             bLeft.isPressed = false;
@@ -211,8 +238,25 @@ function updateClientPlayerReturnState(isReturn) {
     localPlayer.return = isReturn;
 }
 
+function showDeathScoreSummary() {
+    // Ignore les actions trop précoces et ne quitte l'observation qu'après le délai.
+    if (!waitingForDeathAction || mode != Modes.JEU || Date.now() < deathActionAvailableAt) return;
+
+    waitingForDeathAction = false;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    localPlayer.status = PlayerStatus.WAITING;
+    basculerEnModeFinDuJeu(true, deathExitReason);
+}
+
 function handleTouchStart(event) {
     event.preventDefault();
+    if (waitingForDeathAction) {
+        // Pendant l'attente, les contrôles tactiles ne pilotent plus le vaisseau.
+        showDeathScoreSummary();
+        return;
+    }
+    if (mode != Modes.JEU) return;
+
     for (let iEvt = 0; iEvt < event.touches.length; iEvt++) {
         let movedX = event.targetTouches[iEvt].pageX;
         let movedY = event.targetTouches[iEvt].pageY;
@@ -323,6 +367,28 @@ function draw(secondsPassed, timeStamp){
     for (let i = 0; i < mvtButtons.length; i++) {
         mvtButtons[i].draw();
     }
+    // Superpose brièvement le libellé de chaque commande sur son bouton.
+    if (Date.now() < gameStartLabelsUntil) {
+        context.globalAlpha = 1;
+        context.save();
+        context.fillStyle = "#111111";
+        context.font = "11px Verdana";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        [
+            { button: bLeft, lines: ["Tourne à", "gauche"] },
+            { button: bRight, lines: ["Tourne à", "droite"] },
+            { button: bReturn, lines: ["Demi-tour/", "Accélère"] },
+            { button: bFire, lines: ["Tir"] }
+        ].forEach(({ button, lines }) => {
+            const lineHeight = 14;
+            const firstLineY = button.y + button.height / 2 - (lines.length - 1) * lineHeight / 2;
+            lines.forEach((line, index) => {
+                context.fillText(line, button.x + button.width / 2, firstLineY + index * lineHeight, button.width - 6);
+            });
+        });
+        context.restore();
+    }
 
     //Restituer les coeurs (1 coeur = 2 vies, 1/2 coeur = 1/2 vie) les coeurs restans sont en transparence
     context.globalAlpha = 1;
@@ -370,6 +436,7 @@ function draw(secondsPassed, timeStamp){
         explosion.update(secondsPassed); 
         return explosion.t <= explosion.size;
     });
+
 }
 
 //Pré calcule la translation réelle à appliquer lors du dessin
@@ -432,8 +499,9 @@ function gameLoop(timeStamp) {
         updateTranslation();
         draw(secondsPassed, timeStamp);
     }
-          
-    window.requestAnimationFrame(gameLoop);
+    if (mode == Modes.JEU) {
+        window.requestAnimationFrame(gameLoop);
+    }
 }
 
 /* ******************************************************* */
@@ -547,11 +615,20 @@ function handleServerMessage_PLAYER_DIES(message) {
         if (obj == localPlayer) {
             messages.push(new Message(`Ton vaisseau a explosé ${message.victimeDe}`));
             shake.init();
-            setTimeout(() => {
-                context.setTransform(1, 0, 0, 1, 0, 0);
-                localPlayer.status = PlayerStatus.WAITING;
-                basculerEnModeFinDuJeu(true, message.codeExitReason);
-            }, 2000);
+            // Reprend l'animation de fin, puis neutralise toute commande encore maintenue.
+            drawExitGame("Partie terminée !", 2000);
+            bLeft.isPressed = false;
+            bRight.isPressed = false;
+            bReturn.isPressed = false;
+            bFire.isPressed = false;
+            localPlayer.left = false;
+            localPlayer.right = false;
+            localPlayer.return = false;
+            localPlayer.fire = false;
+            localPlayer.wasFire = false;
+            deathExitReason = message.codeExitReason;
+            waitingForDeathAction = true;
+            deathActionAvailableAt = Date.now() + 2000;
         } 
     }
 }
