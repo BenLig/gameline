@@ -117,7 +117,6 @@
                     (codeExitReason ? ProtocolHelper.LabelsExitReasons[codeExitReason] : "Partie terminée"); 
 
             document.getElementById("titre-formulaire").innerHTML = titrePage;                   
-            document.getElementById("restart-prompt").style.display = waitingForDeathRestart ? "block" : "none";
             document.getElementById("saisie-nom").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "block";
             document.getElementById("zone-entete-score").style.display = "";
@@ -136,7 +135,6 @@
             body.style.backgroundRepeat = ""; // Empêche la répétition
             body.style.backgroundPosition = "";  // Centre l'image
             document.getElementById("form-accueil").style.display="none";
-            document.getElementById("restart-prompt").style.display = "none";
             document.getElementById("zone-titre-score").style.display = "none";
             document.getElementById("zone-entete-score").style.display = "none";
             document.getElementById("zone-des-scores").style.display = "none";
@@ -250,9 +248,6 @@
         <div class="col-md-10 form-container">
             <div class="form-group">
                 <h2 id="titre-formulaire" class="text-center form-title"></h2>
-                <p id="restart-prompt" class="text-center" style="display:none">
-                    Appuie sur une touche ou touche l'écran pour recommencer.
-                </p>
 
                 <!-- MODALES -->
                 <div class="container mt-4 position-relative"> 

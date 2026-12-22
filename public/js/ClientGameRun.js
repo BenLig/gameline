@@ -4,7 +4,6 @@ let secondsPassed = 0;
 let oldTimeStamp = 0;
 let bLeft, bRight, bFire, mvtButtons;
 let explode, explodeBullets, explosions = [];
-let waitingForDeathRestart = false;
 var shake = new Shake();
 let messages = [];
 // Les coordonnées sont repositionnées si elles sortent de l'écran par la classe WrapCoord
@@ -80,7 +79,6 @@ function setPlayerName(playerName) {
 
 //Appelé quand le joueur souhaite rentrer dans le jeu
 function playerWantsToEnterInGame() {
-    waitingForDeathRestart = false;
     serverComm.sendMessage({ text:"ENTER IN GAME" });
 }
 
@@ -88,7 +86,6 @@ function playerWantsToEnterInGame() {
 //Déclenche l'affichage du jeu
 function handleServerMessage_ENTER_IN_GAME(message) {
     //Réinitialise les objets du jeu
-    waitingForDeathRestart = false;
     gameObjects.clear();
     localPlayer.updateFromJson(message);
     gameObjects.set(message.id, localPlayer);
@@ -152,14 +149,6 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
     //localPlayer = new Player(windowData, context, 250, 50, 0, '#1111FF', callBackPlayerOutOfBounds);
 
     document.addEventListener('keydown', function(event) {
-        if (waitingForDeathRestart && mode == Modes.EXPLOSE) {
-            if (!(event.target instanceof Element) || !event.target.closest('input, textarea, select, [contenteditable="true"]')) {
-                event.preventDefault();
-                onClickEntrerDansLeJeu();
-            }
-            return;
-        }
-        if (mode != Modes.JEU) return;
         // Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
         if (event.key === "ArrowLeft") {
             bLeft.isPressed = true;
@@ -183,13 +172,7 @@ function initGameRun(urlServerComm, portServerComm, pathname) {
             }
         }
     });
-    document.addEventListener('pointerdown', function(event) {
-        if (!waitingForDeathRestart || mode != Modes.EXPLOSE) return;
-        if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return;
-        onClickEntrerDansLeJeu();
-    });
     document.addEventListener('keyup', function(event) {
-        if (mode != Modes.JEU) return;
         // Vérifiez si la touche pressée est la flèche gauche (keyCode 37) ou la flèche droite (keyCode 39)
         if (event.key === "ArrowLeft") {
             bLeft.isPressed = false;
@@ -567,7 +550,6 @@ function handleServerMessage_PLAYER_DIES(message) {
             setTimeout(() => {
                 context.setTransform(1, 0, 0, 1, 0, 0);
                 localPlayer.status = PlayerStatus.WAITING;
-                waitingForDeathRestart = true;
                 basculerEnModeFinDuJeu(true, message.codeExitReason);
             }, 2000);
         } 
